@@ -239,3 +239,18 @@ class DuplicateGroup(Document):
 
     class Settings:
         name = "duplicate_groups"
+
+
+class SeenArticle(Document):
+    # Un articolo "visto" in una Ricerca (contatore VISTI): trovato in una
+    # ricerca e passato alla deduplicazione, da qualunque membro. Si tengono
+    # solo le chiavi di confronto (services/utils/dedup.seen_keys), non
+    # l'articolo, per non gonfiare il database; le versioni dello stesso
+    # articolo condividono una sola voce.
+    research: Link["Research"]
+    keys: list[str] = Field(default_factory=list)
+    seen_by: Link["User"]
+    seen_on: date
+
+    class Settings:
+        name = "seen_articles"

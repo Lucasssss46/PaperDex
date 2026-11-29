@@ -64,6 +64,15 @@ export function listRicercaArticles(id, { page = 1, pageSize = 20 } = {}) {
   return apiRequest(`/ricerche/${id}/articoli?page=${page}&page_size=${pageSize}`)
 }
 
+// Contatore VISTI: articoli trovati nelle ricerche e passati alla deduplicazione.
+export function getSeenCount(id) {
+  return apiRequest(`/ricerche/${id}/visti`)
+}
+
+export function recordSeen(id, groups) {
+  return apiRequest(`/ricerche/${id}/visti`, { method: 'POST', body: { groups } })
+}
+
 export function listRicercaTeam(id) {
   return apiRequest(`/ricerche/${id}/team`)
 }

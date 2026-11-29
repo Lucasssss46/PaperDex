@@ -178,3 +178,17 @@ def pick_preferred(articles: List[Article], source_priority: Optional[List[str]]
         return len(ranking) + default_priority.get(article.source, fallback)
 
     return min(articles, key=rank)
+
+
+def seen_keys(article: Article) -> set[str]:
+    """Chiavi con cui riconoscere lo stesso articolo tra ricerche diverse (contatore
+    VISTI): il DOI normalizzato e, se c'è il titolo, titolo pulito + cognome del
+    primo autore + anno. Più semplice di are_duplicates (nessun confronto
+    approssimato), ma basta a non contare due volte lo stesso articolo."""
+    keys = set()
+    doi = _normalize_doi(article.doi)
+    if doi:
+        keys.add(f"doi:{doi}")
+    if article.title:
+        keys.add(f"t:{article.pulisci_titolo()}|{_first_author_surname(article) or ''}|{_year(article) or ''}")
+    return keys

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { createRicercaQuery, listRicercaQueries } from '../api/ricerche'
+import { createRicercaQuery, listRicercaQueries, recordSeen } from '../api/ricerche'
 import { getKeyStatus, searchArticles } from '../api/search'
 import KeywordsPanel from '../components/KeywordsPanel'
 import QueryListItem from '../components/QueryListItem'
@@ -40,6 +40,9 @@ export default function SearchArticlesPage({ research, sessionArticles = [], onS
   const [selectedCount, setSelectedCount] = useState(0)
   const [continuing, setContinuing] = useState(false)
   const [continueError, setContinueError] = useState('')
+  // Risultati mostrati dall'ultimo passaggio alla deduplicazione (anche di più
+  // ricerche): al passaggio diventano "visti" (contatore VISTI della Ricerca).
+  const unseenGroupsRef = useRef(new Map())
 
   // Chiudere o ricaricare la scheda perderebbe la selezione: il browser chiede conferma.
   useEffect(() => {
@@ -59,6 +62,11 @@ export default function SearchArticlesPage({ research, sessionArticles = [], onS
         `${failed} articol${failed === 1 ? 'o non è stato aggiunto' : 'i non sono stati aggiunti'}: riprova.`,
       )
       return
+    }
+    // Senza attendere: se fallisce, il contatore resta com'era e la sessione prosegue.
+    if (unseenGroupsRef.current.size > 0) {
+      recordSeen(research.id, [...unseenGroupsRef.current.values()]).catch((err) => console.error('Visti non registrati:', err))
+      unseenGroupsRef.current = new Map()
     }
     navigate(`/ricerche/${research.id}/sessione/duplicati`, { state: { addedNow: added, alreadyPresent: present } })
   }
@@ -205,6 +213,13 @@ export default function SearchArticlesPage({ research, sessionArticles = [], onS
       })
       setResults(data.results)
       setCount(data.count)
+      for (const article of data.results) {
+        // Le versioni dello stesso articolo (stessa group_key) sono un solo "visto".
+        const key = article.group_key ?? article.id
+        const group = unseenGroupsRef.current.get(key) ?? []
+        group.push({ title: article.title ?? '', doi: article.doi ?? null, authors: article.authors ?? null, publication_date: article.publication_date ?? null })
+        unseenGroupsRef.current.set(key, group)
+      }
       setWarnings(data.warnings ?? [])
     } catch (err) {
       setError(err.message)

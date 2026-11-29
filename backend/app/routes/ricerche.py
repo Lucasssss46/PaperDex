@@ -9,8 +9,8 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, EmailStr
 
 from backend.app.routes.utenti import create_action_token, get_current_user
-from backend.app.schemas.models import AddedArticle, Article, DuplicateGroup, Invite, Research, Query, Participation, User
-from backend.app.services.utils.dedup import DEFAULT_SOURCE_PRIORITY, are_duplicates, pick_preferred
+from backend.app.schemas.models import AddedArticle, Article, DuplicateGroup, Invite, Research, Query, Participation, SeenArticle, User
+from backend.app.services.utils.dedup import DEFAULT_SOURCE_PRIORITY, are_duplicates, pick_preferred, seen_keys
 from backend.app.services.utils.email import EmailSendError, FRONTEND_URL, build_invite_email, send_email
 from backend.app.services.utils.export import EXPORT_FORMATS, EXPORTERS
 from backend.app.services.utils.versioning import check_for_new_version
@@ -706,6 +706,10 @@ async def delete_ricerca(ricerca_id: str, current_user: User = Depends(get_curre
         if linked_id(group.research) == str(research.id):
             await group.delete()
 
+    for seen in await SeenArticle.find_all().to_list():
+        if linked_id(seen.research) == str(research.id):
+            await seen.delete()
+
     # Condivisioni delle chiavi API verso questa Ricerca (dizionario
     # source_id -> lista di id di Research): senza questa pulizia resterebbero
     # id di una Ricerca che non esiste più.
@@ -1294,3 +1298,77 @@ async def remove_article_from_ricerca(
             await g.delete()
 
     return {"message": "Articolo rimosso dalla ricerca"}
+
+
+class SeenArticleIn(BaseModel):
+    # Solo i campi che servono alle chiavi di confronto (seen_keys).
+    title: str = ""
+    doi: Optional[str] = None
+    authors: Optional[List[str]] = None
+    publication_date: Optional[date] = None
+
+
+class SeenGroupsIn(BaseModel):
+    # Un gruppo = le versioni dello stesso articolo trovate da sorgenti diverse.
+    groups: List[List[SeenArticleIn]]
+
+
+async def research_seen_count(research_id: str) -> int:
+    """Articoli visti nella Ricerca. I salvati sono anche visti: quelli che non
+    hanno una voce tra i visti (per esempio salvati prima che il contatore
+    esistesse) si aggiungono, così VISTI >= SALVATI."""
+    seen = [s for s in await SeenArticle.find_all().to_list() if linked_id(s.research) == research_id]
+    known = {key for s in seen for key in s.keys}
+    count = len(seen)
+
+    all_participations = await Participation.find_all().to_list()
+    related_participation_ids = {str(p.id) for p in all_participations if linked_id(p.research) == research_id}
+    for added in await AddedArticle.find_all().to_list():
+        if linked_id(added.participation) not in related_participation_ids:
+            continue
+        article = await Article.get(linked_id(added.article))
+        if article is None:
+            continue
+        keys = seen_keys(article)
+        if not keys & known:
+            count += 1
+        known |= keys
+    return count
+
+
+@router.get("/ricerche/{ricerca_id}/visti")
+async def get_seen_count(ricerca_id: str, current_user: User = Depends(get_current_user)):
+    research = await Research.get(ricerca_id)
+    if research is None:
+        raise HTTPException(status_code=404, detail="Ricerca non trovata")
+    await require_access(research, current_user)
+    return {"count": await research_seen_count(str(research.id))}
+
+
+@router.post("/ricerche/{ricerca_id}/visti")
+async def record_seen(ricerca_id: str, data: SeenGroupsIn, current_user: User = Depends(get_current_user)):
+    """Registra come visti i risultati delle ricerche fatte prima di passare
+    alla deduplicazione. Un gruppo che condivide una chiave con un articolo già
+    visto (da chiunque) non conta di nuovo: ne arricchisce le chiavi."""
+    research = await Research.get(ricerca_id)
+    if research is None:
+        raise HTTPException(status_code=404, detail="Ricerca non trovata")
+    await require_access(research, current_user)
+
+    research_id = str(research.id)
+    seen = [s for s in await SeenArticle.find_all().to_list() if linked_id(s.research) == research_id]
+    for group in data.groups:
+        keys = set()
+        for item in group:
+            keys |= seen_keys(Article(id="-", **item.model_dump()))
+        if not keys:
+            continue
+        match = next((s for s in seen if keys & set(s.keys)), None)
+        if match is None:
+            new = SeenArticle(research=research, keys=sorted(keys), seen_by=current_user, seen_on=date.today())
+            await new.insert()
+            seen.append(new)
+        elif not keys <= set(match.keys):
+            match.keys = sorted(set(match.keys) | keys)
+            await match.save()
+    return {"count": await research_seen_count(research_id)}

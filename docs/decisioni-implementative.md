@@ -2131,3 +2131,20 @@ Compare nello stesso punto dell'esito, e sparisce appena arriva l'esito o un err
 **Aggiornamento (2026-11-28) — password minima alla registrazione.** Anche la registrazione (pure quella da invito, che usa la stessa rotta) rifiuta password sotto gli 8 caratteri con "La password deve avere almeno 8 caratteri", con lo stesso controllo del cambio e della reimpostazione della password. Prima la regola c'era solo nel modulo (`minLength={8}`), non nel backend. Gli account esistenti non sono toccati: l'accesso non controlla la lunghezza. Nuovo test in `validation_messages_test.py`; suite offline: 113 test passati.
 
 **Stato.** Implementato.
+
+## 138. Contatore VISTI accanto a SALVATI (2026-11-29)
+
+**Contesto.** Luca ha chiesto, accanto a "SALVATI N" nell'intestazione della Ricerca, un contatore "VISTI N": ogni articolo trovato in fase di ricerca conta come visto nel momento in cui si passa alla deduplicazione, come gli articoli selezionati diventano salvati. Richiama il Pokédex, che distingue i Pokémon visti da quelli catturati.
+
+**Decisione.**
+- Al passaggio alla deduplicazione ("Aggiungi N articoli e vai alla deduplicazione" o "Continua: rivedi duplicati"), la pagina Cerca invia `POST /ricerche/{id}/visti` con **tutti** i risultati mostrati dall'ultimo passaggio, anche di più ricerche, raggruppati per `group_key`: le versioni dello stesso articolo sono un gruppo solo. La chiamata non è attesa: se fallisce, la sessione prosegue, il contatore resta com'era e l'errore va nella console.
+- Nuovo documento `SeenArticle` (collezione `seen_articles`): Ricerca, chiavi di confronto, chi e quando. Niente articolo intero, per non gonfiare il database. Le chiavi (`seen_keys` in `services/utils/dedup.py`) sono il DOI normalizzato e "titolo pulito | cognome del primo autore | anno". Un gruppo che condivide una chiave con un visto esistente, di qualunque membro, non conta di nuovo e ne arricchisce le chiavi.
+- Conteggio (`GET /ricerche/{id}/visti`): i visti più i salvati che non corrispondono a nessun visto. Così VISTI ≥ SALVATI e le Ricerche già esistenti partono dai loro salvati, senza migrazioni.
+- L'eliminazione di una Ricerca cancella anche i suoi visti (come voce 126). Ricerca rapida e pubblica non contano: non c'è una Ricerca.
+- Interfaccia (`ResearchLayout`): "VISTI N" a destra di "SALVATI N" nella stessa pillola, con "—" se il conteggio non arriva e un tooltip che spiega cosa conta. Accanto a ciascuno un piccolo pallino (9 px), pieno per SALVATI e vuoto per VISTI, come `.dot-caught` e `.dot-seen` della ruota. Si aggiorna tornando all'Overview, senza ricaricare.
+
+**Limite noto.** Le chiavi sono un confronto esatto, non approssimato come `are_duplicates`: lo stesso lavoro trovato una volta con DOI e titolo diverso, e un'altra senza DOI con un titolo scritto in modo diverso, può contare due volte. Accettato: è un contatore, non la deduplicazione.
+
+**Verifica.** Nuovo `tests/suites/routes/visti_test.py` (4 casi: un gruppo di versioni conta uno; rivisto da un altro membro non conta di nuovo; i salvati sono anche visti; eliminare la Ricerca toglie i visti). Suite offline: 117 test passati. Playwright con API simulata a 1280 e 390 px: due ricerche con un articolo in comune, passaggio alla deduplicazione, 4 gruppi inviati, ritorno all'Overview con il contatore aggiornato; con il salvataggio dei visti in errore il passaggio avviene comunque e il contatore resta com'era. eslint e build puliti.
+
+**Stato.** Implementato.

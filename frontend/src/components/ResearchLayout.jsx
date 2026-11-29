@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { getRicerca, listRicercaArticles, listRicercaTeam } from '../api/ricerche'
+import { getRicerca, getSeenCount, listRicercaArticles, listRicercaTeam } from '../api/ricerche'
 import BackLink from './BackLink'
 import SessionStepper from './SessionStepper'
 import { LoadError } from './LoadState'
 
+const COUNTER_DOT = { width: 9, height: 9, flex: '0 0 9px', borderWidth: 1.5 }
 const AVATAR_COLORS = ['var(--color-avatar-1)', 'var(--color-avatar-2)', 'var(--color-avatar-3)']
 
 function initials(name) {
@@ -75,6 +76,7 @@ export default function ResearchLayout() {
   const [team, setTeam] = useState([])
   const [isOwner, setIsOwner] = useState(false)
   const [articlesCount, setArticlesCount] = useState(0)
+  const [seenCount, setSeenCount] = useState(0)
 
   function addToSession(articles) {
     setSessionArticles((current) => {
@@ -135,6 +137,9 @@ export default function ResearchLayout() {
       .then((result) => setArticlesCount(result.count))
       // Numero sconosciuto, non zero: "SALVATI 0" farebbe credere che non ci sia nulla.
       .catch(() => setArticlesCount(null))
+    getSeenCount(id)
+      .then((result) => setSeenCount(result.count))
+      .catch(() => setSeenCount(null))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchTeam cambia a ogni render, conta solo la pagina
   }, [id, location.pathname])
 
@@ -187,8 +192,17 @@ export default function ResearchLayout() {
                 color: 'var(--color-ink-4)',
               }}
             >
-              <span>
+              {/* Come nel Pokédex: pallino pieno = catturati (salvati), vuoto = visti. */}
+              <span style={{ display: 'flex', alignItems: 'center', gap: 6 }} title="Articoli salvati in questa Ricerca">
+                <span className="dot-caught" style={COUNTER_DOT} aria-hidden="true" />
                 SALVATI <strong style={{ color: 'var(--color-lime)', fontSize: 13 }}>{articlesCount ?? '—'}</strong>
+              </span>
+              <span
+                style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                title="Articoli trovati nelle ricerche di questa Ricerca e passati alla deduplicazione"
+              >
+                <span className="dot-seen" style={COUNTER_DOT} aria-hidden="true" />
+                VISTI <strong style={{ color: 'var(--color-ink-1)', fontSize: 13 }}>{seenCount ?? '—'}</strong>
               </span>
             </div>
           )}
