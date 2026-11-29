@@ -2148,3 +2148,19 @@ Compare nello stesso punto dell'esito, e sparisce appena arriva l'esito o un err
 **Verifica.** Nuovo `tests/suites/routes/visti_test.py` (4 casi: un gruppo di versioni conta uno; rivisto da un altro membro non conta di nuovo; i salvati sono anche visti; eliminare la Ricerca toglie i visti). Suite offline: 117 test passati. Playwright con API simulata a 1280 e 390 px: due ricerche con un articolo in comune, passaggio alla deduplicazione, 4 gruppi inviati, ritorno all'Overview con il contatore aggiornato; con il salvataggio dei visti in errore il passaggio avviene comunque e il contatore resta com'era. eslint e build puliti.
 
 **Stato.** Implementato.
+
+## 139. Zotero: test automatici senza rete e messaggio pulito quando il servizio non risponde (2026-11-29)
+
+**Contesto.** Arricchimento (voci 74-75), controllo delle versioni (116) ed export tramite Zotero (88) erano stati verificati solo dal vivo contro il translation-server reale; nessun test automatico li copriva. Inoltre, se il servizio non rispondeva, l'utente leggeva "Server di traduzione Zotero non raggiungibile (http://…): <eccezione>", con indirizzo interno e testo tecnico: l'ultimo messaggio di questo tipo rimasto dopo la voce 137.
+
+**Decisione — messaggio.** In `services/utils/zotero.py` un servizio irraggiungibile produce ora, per l'utente, "Il servizio di Zotero non risponde: se è rimasto inattivo si sta avviando, riprova tra qualche minuto." (`UNREACHABLE_MESSAGE`); un codice di errore inatteso, "Il servizio di Zotero ha risposto con un errore: riprova tra qualche minuto.". Indirizzo, eccezione e codice di risposta finiscono nei log del server (`logging.warning`). Gli altri messaggi ("Nessun dato trovato per questo articolo", "Nessun traduttore disponibile per questo URL"…) erano già comprensibili e restano.
+
+**Decisione — test.** Nuovo `tests/suites/zotero/zotero_test.py`, 16 casi, con il translation-server simulato da `httpx.MockTransport` (nessuna chiamata di rete):
+- `apply_enrichment`: completa solo i campi vuoti e non tocca quelli già presenti; ripetuto, non cambia nulla;
+- `_parse_date`: data ISO (anche con l'ora), anno dentro testo libero, stringa vuota, `None`, testo senza anno;
+- `fetch_zotero_metadata`: prende la prima voce bibliografica vera scartando note e allegati; usa `/search` con il DOI e `/web` con l'URL; senza identificativo dà un errore esplicito; con il servizio irraggiungibile dà il messaggio pulito, senza indirizzo né eccezione;
+- export: `export_via_translation_server` restituisce il testo di Zotero, oppure `None` con servizio irraggiungibile o in errore; la rotta di export con il servizio giù produce BibTeX e RIS dal formattatore interno (`@misc{vaswani2017`, `TY  - GEN`), con il servizio attivo restituisce il testo di Zotero.
+
+**Verifica.** Suite offline (senza `singles` e `statistics`): 133 test passati.
+
+**Stato.** Implementato. Restano senza test automatici le rotte del controllo delle versioni (`versioning.py`, che interroga anche Crossref).

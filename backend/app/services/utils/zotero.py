@@ -4,6 +4,8 @@ from datetime import date
 from pathlib import Path
 from typing import Any, List, Optional
 
+import logging
+
 import httpx
 from dotenv import load_dotenv
 
@@ -64,15 +66,20 @@ def _venue(item: dict) -> Optional[str]:
     return item.get("publicationTitle") or item.get("proceedingsTitle") or item.get("conferenceName")
 
 
+UNREACHABLE_MESSAGE = (
+    "Il servizio di Zotero non risponde: se è rimasto inattivo si sta avviando, riprova tra qualche minuto."
+)
+
+
 async def _call_translation_server(path: str, body: str) -> List[dict]:
     url = f"{TRANSLATION_SERVER_URL}{path}"
     try:
         async with httpx.AsyncClient(timeout=TRANSLATION_SERVER_TIMEOUT) as client:
             response = await client.post(url, content=body, headers={"Content-Type": "text/plain"})
     except httpx.RequestError as e:
-        raise EnrichmentError(
-            f"Server di traduzione Zotero non raggiungibile ({TRANSLATION_SERVER_URL}): {e}"
-        ) from e
+        # L'indirizzo e l'eccezione restano nei log; all'utente una frase chiara.
+        logging.warning(f"Translation-server di Zotero non raggiungibile ({TRANSLATION_SERVER_URL}): {e}")
+        raise EnrichmentError(UNREACHABLE_MESSAGE) from e
 
     if response.status_code == 300:
         # Più risultati possibili (tipico di /web su una pagina con più
@@ -91,7 +98,8 @@ async def _call_translation_server(path: str, body: str) -> List[dict]:
                     headers={"Content-Type": "application/json" if path == "/web" else "text/plain"},
                 )
         except httpx.RequestError as e:
-            raise EnrichmentError(f"Server di traduzione Zotero non raggiungibile: {e}") from e
+            logging.warning(f"Translation-server di Zotero non raggiungibile ({TRANSLATION_SERVER_URL}): {e}")
+            raise EnrichmentError(UNREACHABLE_MESSAGE) from e
 
     if response.status_code == 501:
         raise EnrichmentError("Nessun traduttore disponibile per questo URL")
@@ -100,7 +108,8 @@ async def _call_translation_server(path: str, body: str) -> List[dict]:
     if response.status_code == 404:
         raise EnrichmentError("Nessun dato trovato per questo articolo")
     if response.status_code != 200:
-        raise EnrichmentError(f"Errore dal server di traduzione ({response.status_code})")
+        logging.warning(f"Translation-server di Zotero: risposta {response.status_code} per {path}")
+        raise EnrichmentError("Il servizio di Zotero ha risposto con un errore: riprova tra qualche minuto.")
 
     data = response.json()
     return data if isinstance(data, list) else [data]
