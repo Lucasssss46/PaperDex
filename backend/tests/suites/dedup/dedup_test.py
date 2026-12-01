@@ -36,8 +36,8 @@ async def test_arxiv_doi_and_published_doi_are_duplicates():
 async def test_different_dois_with_same_prefix_are_not_duplicates():
     # Stesso ente di registrazione, DOI diversi: oggetti distinti (es. pagine
     # quasi identiche che cambiano solo per un codice), anche a titoli simili.
-    a = _article("a", "Skillfully PSD Exam Dumps All You Need to Pass Exam", doi="10.55277/researchhub.aaa", year=2025)
-    b = _article("b", "Skillfully CBA Exam Dumps All You Need to Pass Exam", doi="10.55277/researchhub.bbb", year=2025)
+    a = _article("a", "Skillfully PSD Exam Dumps All You Need to Pass Exam", doi="10.55277/libraryhub.aaa", year=2025)
+    b = _article("b", "Skillfully CBA Exam Dumps All You Need to Pass Exam", doi="10.55277/libraryhub.bbb", year=2025)
     assert not are_duplicates(a, b)
 
 

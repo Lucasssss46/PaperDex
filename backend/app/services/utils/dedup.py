@@ -143,10 +143,10 @@ def annotate_with_group_key(articles: List[Article]) -> List[dict]:
 
 
 # --- Preferenza sorgente (scelta automatica in un gruppo) -------------------
-# Classifica di default, usata finché una Ricerca non ne imposta una propria
-# (tendina trascinabile nella tab Deduplicazione — vedi Research.source_priority
-# e le rotte source-priority in routes/ricerche.py). Non è una preferenza
-# personale dell'utente ma della Ricerca: la scelta automatica è condivisa da
+# Classifica di default, usata finché una Raccolta non ne imposta una propria
+# (tendina trascinabile nella tab Deduplicazione — vedi Library.source_priority
+# e le rotte source-priority in routes/raccolte.py). Non è una preferenza
+# personale dell'utente ma della Raccolta: la scelta automatica è condivisa da
 # tutto il team, coerente con "Articoli salvati"/Query salvate/Team.
 #
 # Ordine pensato per autorevolezza del *record bibliografico*, non per
@@ -164,7 +164,7 @@ assert set(DEFAULT_SOURCE_PRIORITY) == set(ADAPTER_REGISTRY), "DEFAULT_SOURCE_PR
 
 def pick_preferred(articles: List[Article], source_priority: Optional[List[str]] = None) -> Article:
     """`source_priority` è l'ordine (dal più preferito) impostato per la
-    Ricerca; se assente, o se una sorgente non vi compare (es. lista salvata
+    Raccolta; se assente, o se una sorgente non vi compare (es. lista salvata
     prima che una nuova sorgente fosse aggiunta all'app), si ripiega sull'ordine
     di default per quella sorgente."""
     ranking = source_priority or DEFAULT_SOURCE_PRIORITY

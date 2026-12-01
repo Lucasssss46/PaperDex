@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 
-from backend.app.routes.ricerche import ArticleSelectionIn, only_selected
+from backend.app.routes.raccolte import ArticleSelectionIn, only_selected
 
 
 def _added(article_id: str):

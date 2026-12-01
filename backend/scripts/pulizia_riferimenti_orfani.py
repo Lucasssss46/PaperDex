@@ -2,15 +2,15 @@
 
 Cerca i documenti che puntano a qualcosa che non esiste più:
 
-    participations    con user o research inesistenti
+    participations    con user o library inesistenti
     added_articles    con participation inesistente (o rimossa al passo sopra)
-    queries           con research inesistente
-    invites           con research inesistente
-    duplicate_groups  con research o added_article inesistenti
-    users             con id di Ricerche inesistenti in api_key_shared_with
+    queries           con library inesistente
+    invites           con library inesistente
+    duplicate_groups  con library o added_article inesistenti
+    users             con id di Raccolte inesistenti in api_key_shared_with
 
 Gli AddedArticle senza partecipazione non si possono ricollegare: la
-partecipazione cancellata era l'unico legame con la Ricerca e con l'utente.
+partecipazione cancellata era l'unico legame con la Raccolta e con l'utente.
 
 Uso (dalla root del progetto, con il venv attivo):
 
@@ -46,11 +46,11 @@ def ids(db, collection) -> set:
 
 def find_orphans(db) -> dict:
     users = ids(db, "users")
-    researches = ids(db, "researches")
+    libraries = ids(db, "libraries")
 
     participations = list(db.participations.find())
     bad_participations = [
-        p for p in participations if ref_id(p.get("user")) not in users or ref_id(p.get("research")) not in researches
+        p for p in participations if ref_id(p.get("user")) not in users or ref_id(p.get("library")) not in libraries
     ]
     bad_participation_ids = {p["_id"] for p in bad_participations}
     valid_participations = {p["_id"] for p in participations} - bad_participation_ids
@@ -59,19 +59,19 @@ def find_orphans(db) -> dict:
     bad_added = [a for a in added if ref_id(a.get("participation")) not in valid_participations]
     valid_added = {a["_id"] for a in added} - {a["_id"] for a in bad_added}
 
-    bad_queries = [q for q in db.queries.find() if ref_id(q.get("research")) not in researches]
-    bad_invites = [i for i in db.invites.find() if ref_id(i.get("research")) not in researches]
+    bad_queries = [q for q in db.queries.find() if ref_id(q.get("library")) not in libraries]
+    bad_invites = [i for i in db.invites.find() if ref_id(i.get("library")) not in libraries]
     bad_groups = [
         g
         for g in db.duplicate_groups.find()
-        if ref_id(g.get("research")) not in researches or ref_id(g.get("added_article")) not in valid_added
+        if ref_id(g.get("library")) not in libraries or ref_id(g.get("added_article")) not in valid_added
     ]
 
-    research_strs = {str(r) for r in researches}
+    library_strs = {str(r) for r in libraries}
     bad_users = [
         u
         for u in db.users.find({"api_key_shared_with": {"$exists": True}})
-        if any(i not in research_strs for lst in (u.get("api_key_shared_with") or {}).values() for i in lst)
+        if any(i not in library_strs for lst in (u.get("api_key_shared_with") or {}).values() for i in lst)
     ]
 
     return {
@@ -96,10 +96,10 @@ def clean(db, orphans: dict) -> None:
         doc_ids = [d["_id"] for d in orphans[collection]]
         if doc_ids:
             db[collection].delete_many({"_id": {"$in": doc_ids}})
-    research_strs = {str(r) for r in ids(db, "researches")}
+    library_strs = {str(r) for r in ids(db, "libraries")}
     for user in orphans["users"]:
         shared = {
-            source: [i for i in lst if i in research_strs]
+            source: [i for i in lst if i in library_strs]
             for source, lst in (user.get("api_key_shared_with") or {}).items()
         }
         db.users.update_one({"_id": user["_id"]}, {"$set": {"api_key_shared_with": shared}})
@@ -107,12 +107,12 @@ def clean(db, orphans: dict) -> None:
 
 def report(orphans: dict) -> None:
     labels = {
-        "participations": "partecipazioni con utente o Ricerca inesistenti",
+        "participations": "partecipazioni con utente o Raccolta inesistenti",
         "added_articles": "articoli aggiunti senza partecipazione",
-        "queries": "query di Ricerche inesistenti",
-        "invites": "inviti a Ricerche inesistenti",
+        "queries": "query di Raccolte inesistenti",
+        "invites": "inviti a Raccolte inesistenti",
         "duplicate_groups": "gruppi di duplicati orfani",
-        "users": "utenti con chiavi condivise verso Ricerche inesistenti",
+        "users": "utenti con chiavi condivise verso Raccolte inesistenti",
     }
     for key, label in labels.items():
         print(f"  {label}: {len(orphans[key])}")

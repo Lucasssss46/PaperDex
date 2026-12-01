@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, EmailStr
 
 from backend.app.routes.utenti import create_action_token, get_current_user
-from backend.app.schemas.models import AddedArticle, Article, DuplicateGroup, Invite, Research, Query, Participation, SeenArticle, User
+from backend.app.schemas.models import AddedArticle, Article, DuplicateGroup, Invite, Library, Query, Participation, SeenArticle, User
 from backend.app.services.utils.dedup import DEFAULT_SOURCE_PRIORITY, are_duplicates, pick_preferred, seen_keys
 from backend.app.services.utils.email import EmailSendError, FRONTEND_URL, build_invite_email, send_email
 from backend.app.services.utils.export import EXPORT_FORMATS, EXPORTERS
@@ -24,17 +24,17 @@ from backend.app.services.utils.zotero import (
 router = APIRouter()
 
 
-class RicercaCreate(BaseModel):
+class RaccoltaCreate(BaseModel):
     name: str
     description: str = ""
 
 
-def serialize_research(research: Research) -> dict:
+def serialize_library(library: Library) -> dict:
     return {
-        "id": str(research.id),
-        "name": research.name,
-        "description": research.description,
-        "creation_date": str(research.creation_date),
+        "id": str(library.id),
+        "name": library.name,
+        "description": library.description,
+        "creation_date": str(library.creation_date),
     }
 
 
@@ -46,7 +46,7 @@ def linked_id(link) -> str:
     return str(link.ref.id)
 
 
-async def find_my_participation(research_id: str, user_id: str) -> Optional[Participation]:
+async def find_my_participation(library_id: str, user_id: str) -> Optional[Participation]:
     """Participation (partecipazione) dell'utente in un progetto, o None se non ne
     fa parte (o l'ha lasciata). Fattorizzato perché usato da più endpoint del
     flusso di deduplicazione, oltre che qui sotto."""
@@ -55,16 +55,16 @@ async def find_my_participation(research_id: str, user_id: str) -> Optional[Part
         (
             r
             for r in all_participations
-            if linked_id(r.research) == research_id and linked_id(r.user) == user_id and r.active
+            if linked_id(r.library) == library_id and linked_id(r.user) == user_id and r.active
         ),
         None,
     )
 
 
 async def find_cross_session_duplicate(
-    research_id: str, candidates: List[Article], exclude_ids: set[str]
+    library_id: str, candidates: List[Article], exclude_ids: set[str]
 ) -> Optional[tuple[Article, AddedArticle]]:
-    """Cerca, tra gli articoli GIÀ salvati in questa Ricerca (research-wide: a
+    """Cerca, tra gli articoli GIÀ salvati in questa Raccolta (library-wide: a
     prescindere da quale membro li abbia aggiunti o in quale sessione di
     ricerca), uno che risulti duplicato (are_duplicates) di uno dei
     `candidates` appena aggiunti. Il dedup "normale" raggruppa solo i
@@ -73,15 +73,15 @@ async def find_cross_session_duplicate(
     tra loro, finirebbero salvate come voci distinte senza questo controllo.
     Confronto O(n) contro i soli articoli già salvati (non O(n²) su tutta la
     storia, che servirebbe solo per riraggruppare tutto da capo): economico
-    anche per Ricerche con molti salvati, eseguibile ad ogni aggiunta."""
+    anche per Raccolte con molti salvati, eseguibile ad ogni aggiunta."""
     all_participations = await Participation.find_all().to_list()
-    related_participation_ids = {str(r.id) for r in all_participations if linked_id(r.research) == research_id}
+    related_participation_ids = {str(r.id) for r in all_participations if linked_id(r.library) == library_id}
 
     all_added = await AddedArticle.find_all().to_list()
-    research_added = [a for a in all_added if linked_id(a.participation) in related_participation_ids]
+    library_added = [a for a in all_added if linked_id(a.participation) in related_participation_ids]
 
     seen_ids: set[str] = set()
-    for added in research_added:
+    for added in library_added:
         article_id = linked_id(added.article)
         if article_id in seen_ids or article_id in exclude_ids:
             continue
@@ -96,14 +96,14 @@ async def find_cross_session_duplicate(
     return None
 
 
-async def find_saved_in_research(research_id: str, article_ids: set[str]) -> Optional[AddedArticle]:
+async def find_saved_in_library(library_id: str, article_ids: set[str]) -> Optional[AddedArticle]:
     """L'AddedArticle con cui uno di questi articoli (stesso id) è già salvato
-    nella Ricerca, da qualunque membro. find_cross_session_duplicate esclude
+    nella Raccolta, da qualunque membro. find_cross_session_duplicate esclude
     di proposito gli stessi id, e il controllo per partecipazione vede solo le
     aggiunte di chi sta aggiungendo: senza questo, due membri che aggiungono
     lo stesso articolo creavano due voci (doppione nell'Overview e nell'export)."""
     all_participations = await Participation.find_all().to_list()
-    related_participation_ids = {str(r.id) for r in all_participations if linked_id(r.research) == research_id}
+    related_participation_ids = {str(r.id) for r in all_participations if linked_id(r.library) == library_id}
     all_added = await AddedArticle.find_all().to_list()
     return next(
         (
@@ -115,15 +115,15 @@ async def find_saved_in_research(research_id: str, article_ids: set[str]) -> Opt
     )
 
 
-ALREADY_PRESENT_MESSAGE = "Articolo già presente nella Ricerca"
+ALREADY_PRESENT_MESSAGE = "Articolo già presente nella Raccolta"
 
 
 async def attach_as_duplicate_alternatives(
-    research: Research, anchor_added: AddedArticle, anchor_article_id: str, new_alternative_ids: List[str]
+    library: Library, anchor_added: AddedArticle, anchor_article_id: str, new_alternative_ids: List[str]
 ) -> None:
     """Aggiunge `new_alternative_ids` come alternative del DuplicateGroup
     ancorato a `anchor_added` (lo crea se non esiste ancora), consultabili in
-    seguito nella tab Deduplicazione. Fattorizzata da add_article_group_to_ricerca
+    seguito nella tab Deduplicazione. Fattorizzata da add_article_group_to_raccolta
     perché la stessa logica di "estendi o crea il gruppo" serve anche quando
     il duplicato viene scoperto tra ricerche diverse, non solo tra i membri
     di uno stesso gruppo appena calcolato.
@@ -143,7 +143,7 @@ async def attach_as_duplicate_alternatives(
         (
             g
             for g in all_groups
-            if linked_id(g.research) == str(research.id) and linked_id(g.added_article) == str(anchor_added.id)
+            if linked_id(g.library) == str(library.id) and linked_id(g.added_article) == str(anchor_added.id)
         ),
         None,
     )
@@ -151,64 +151,64 @@ async def attach_as_duplicate_alternatives(
         existing_group.alternative_ids = list(dict.fromkeys(existing_group.alternative_ids + new_alternative_ids))
         await existing_group.save()
     else:
-        await DuplicateGroup(research=research, added_article=anchor_added, alternative_ids=new_alternative_ids).insert()
+        await DuplicateGroup(library=library, added_article=anchor_added, alternative_ids=new_alternative_ids).insert()
 
 
-@router.post("/ricerche")
-async def create_ricerca(data: RicercaCreate, current_user: User = Depends(get_current_user)):
-    research = Research(
+@router.post("/raccolte")
+async def create_raccolta(data: RaccoltaCreate, current_user: User = Depends(get_current_user)):
+    library = Library(
         name=data.name,
         description=data.description,
         creation_date=date.today(),
         owner=current_user,
     )
-    await research.insert()
+    await library.insert()
 
-    # Il creatore partecipa automaticamente alla propria ricerca.
-    participation = Participation(user=current_user, research=research, date=date.today())
+    # Il creatore partecipa automaticamente alla propria raccolta.
+    participation = Participation(user=current_user, library=library, date=date.today())
     await participation.insert()
 
-    return serialize_research(research)
+    return serialize_library(library)
 
 
-@router.get("/ricerche")
-async def list_ricerche(current_user: User = Depends(get_current_user)):
+@router.get("/raccolte")
+async def list_raccolte(current_user: User = Depends(get_current_user)):
     my_id = str(current_user.id)
 
-    all_researches = await Research.find_all().to_list()
-    mine = [p for p in all_researches if linked_id(p.owner) == my_id]
+    all_libraries = await Library.find_all().to_list()
+    mine = [p for p in all_libraries if linked_id(p.owner) == my_id]
 
     all_participations = await Participation.find_all().to_list()
-    my_research_ids = {linked_id(r.research) for r in all_participations if linked_id(r.user) == my_id and r.active}
-    participating = [p for p in all_researches if str(p.id) in my_research_ids and linked_id(p.owner) != my_id]
+    my_library_ids = {linked_id(r.library) for r in all_participations if linked_id(r.user) == my_id and r.active}
+    participating = [p for p in all_libraries if str(p.id) in my_library_ids and linked_id(p.owner) != my_id]
 
     return {
-        "mine": [serialize_research(p) for p in mine],
-        "participating": [serialize_research(p) for p in participating],
+        "mine": [serialize_library(p) for p in mine],
+        "participating": [serialize_library(p) for p in participating],
     }
 
 
-async def require_access(research: Research, current_user: User) -> None:
-    if linked_id(research.owner) == str(current_user.id):
+async def require_access(library: Library, current_user: User) -> None:
+    if linked_id(library.owner) == str(current_user.id):
         return
     all_participations = await Participation.find_all().to_list()
     participates = any(
-        linked_id(r.research) == str(research.id) and linked_id(r.user) == str(current_user.id) and r.active
+        linked_id(r.library) == str(library.id) and linked_id(r.user) == str(current_user.id) and r.active
         for r in all_participations
     )
     if not participates:
-        raise HTTPException(status_code=403, detail="Non partecipi a questa ricerca")
+        raise HTTPException(status_code=403, detail="Non partecipi a questa raccolta")
 
 
-@router.get("/ricerche/{ricerca_id}")
-async def get_ricerca(ricerca_id: str, current_user: User = Depends(get_current_user)):
-    research = await Research.get(ricerca_id)
-    if research is None:
-        raise HTTPException(status_code=404, detail="Ricerca non trovata")
+@router.get("/raccolte/{raccolta_id}")
+async def get_raccolta(raccolta_id: str, current_user: User = Depends(get_current_user)):
+    library = await Library.get(raccolta_id)
+    if library is None:
+        raise HTTPException(status_code=404, detail="Raccolta non trovata")
 
-    await require_access(research, current_user)
+    await require_access(library, current_user)
 
-    return serialize_research(research)
+    return serialize_library(library)
 
 
 # Limite di pagina fisso: una ricerca bibliografica realisticamente raccoglie
@@ -218,24 +218,24 @@ DEFAULT_PAGE_SIZE = 20
 MAX_PAGE_SIZE = 50
 
 
-@router.get("/ricerche/{ricerca_id}/articoli")
-async def list_ricerca_articles(
-    ricerca_id: str,
+@router.get("/raccolte/{raccolta_id}/articoli")
+async def list_raccolta_articles(
+    raccolta_id: str,
     current_user: User = Depends(get_current_user),
     page: int = 1,
     page_size: int = DEFAULT_PAGE_SIZE,
 ):
-    research = await Research.get(ricerca_id)
-    if research is None:
-        raise HTTPException(status_code=404, detail="Ricerca non trovata")
+    library = await Library.get(raccolta_id)
+    if library is None:
+        raise HTTPException(status_code=404, detail="Raccolta non trovata")
 
-    await require_access(research, current_user)
+    await require_access(library, current_user)
 
     page = max(page, 1)
     page_size = min(max(page_size, 1), MAX_PAGE_SIZE)
 
     all_participations = await Participation.find_all().to_list()
-    related_participation_ids = {str(r.id) for r in all_participations if linked_id(r.research) == str(research.id)}
+    related_participation_ids = {str(r.id) for r in all_participations if linked_id(r.library) == str(library.id)}
 
     all_added = await AddedArticle.find_all().to_list()
     my_added = [a for a in all_added if linked_id(a.participation) in related_participation_ids]
@@ -262,29 +262,29 @@ async def list_ricerca_articles(
     }
 
 
-@router.get("/ricerche/{ricerca_id}/export")
-async def export_ricerca_articles(
-    ricerca_id: str, format: str, current_user: User = Depends(get_current_user)
+@router.get("/raccolte/{raccolta_id}/export")
+async def export_raccolta_articles(
+    raccolta_id: str, format: str, current_user: User = Depends(get_current_user)
 ):
     if format not in EXPORT_FORMATS:
         raise HTTPException(
             status_code=422, detail="Formato di esportazione non riconosciuto."
         )
 
-    research = await Research.get(ricerca_id)
-    if research is None:
-        raise HTTPException(status_code=404, detail="Ricerca non trovata")
+    library = await Library.get(raccolta_id)
+    if library is None:
+        raise HTTPException(status_code=404, detail="Raccolta non trovata")
 
-    await require_access(research, current_user)
+    await require_access(library, current_user)
 
     all_participations = await Participation.find_all().to_list()
-    related_participation_ids = {str(r.id) for r in all_participations if linked_id(r.research) == str(research.id)}
+    related_participation_ids = {str(r.id) for r in all_participations if linked_id(r.library) == str(library.id)}
 
     all_added = await AddedArticle.find_all().to_list()
     my_added = [a for a in all_added if linked_id(a.participation) in related_participation_ids]
 
     # Un articolo per id anche se salvato da più membri (dati salvati prima del
-    # controllo in find_saved_in_research), altrimenti esce due volte nel file.
+    # controllo in find_saved_in_library), altrimenti esce due volte nel file.
     articles = []
     for article_id in dict.fromkeys(added.article.ref.id for added in my_added):
         article = await Article.get(article_id)
@@ -304,10 +304,10 @@ async def export_ricerca_articles(
     if content is None:
         content = EXPORTERS[format](articles)
 
-    # Slug dal nome della Ricerca per un nome file leggibile, invece del solo
+    # Slug dal nome della Raccolta per un nome file leggibile, invece del solo
     # id Mongo: non deve contenere caratteri che rompano l'header o il
     # filesystem di chi lo scarica.
-    slug = re.sub(r"[^a-z0-9]+", "-", research.name.lower()).strip("-") or "ricerca"
+    slug = re.sub(r"[^a-z0-9]+", "-", library.name.lower()).strip("-") or "raccolta"
     filename = f"{slug}.{extension}"
 
     return Response(
@@ -317,24 +317,24 @@ async def export_ricerca_articles(
     )
 
 
-@router.get("/ricerche/{ricerca_id}/cronologia")
-async def list_ricerca_cronologia(
-    ricerca_id: str,
+@router.get("/raccolte/{raccolta_id}/cronologia")
+async def list_raccolta_cronologia(
+    raccolta_id: str,
     current_user: User = Depends(get_current_user),
     page: int = 1,
     page_size: int = DEFAULT_PAGE_SIZE,
 ):
-    research = await Research.get(ricerca_id)
-    if research is None:
-        raise HTTPException(status_code=404, detail="Ricerca non trovata")
+    library = await Library.get(raccolta_id)
+    if library is None:
+        raise HTTPException(status_code=404, detail="Raccolta non trovata")
 
-    await require_access(research, current_user)
+    await require_access(library, current_user)
 
     page = max(page, 1)
     page_size = min(max(page_size, 1), MAX_PAGE_SIZE)
 
     all_participations = await Participation.find_all().to_list()
-    related_participations = {str(r.id): r for r in all_participations if linked_id(r.research) == str(research.id)}
+    related_participations = {str(r.id): r for r in all_participations if linked_id(r.library) == str(library.id)}
 
     all_added = await AddedArticle.find_all().to_list()
     my_added = [a for a in all_added if linked_id(a.participation) in related_participations]
@@ -343,7 +343,7 @@ async def list_ricerca_cronologia(
     # un timestamp reale (`generation_time`) senza un campo dedicato — e "chi"
     # ha aggiunto l'articolo è già ricavabile da `participation.user`, la Participation
     # con cui è stato inserito (una Participation è la partecipazione di un
-    # singolo utente a una Ricerca), senza bisogno di un campo separato.
+    # singolo utente a una Raccolta), senza bisogno di un campo separato.
     my_added.sort(key=lambda a: str(a.id), reverse=True)
 
     total = len(my_added)
@@ -388,16 +388,16 @@ def serialize_query(query: Query) -> dict:
     }
 
 
-@router.get("/ricerche/{ricerca_id}/query")
-async def list_ricerca_queries(ricerca_id: str, current_user: User = Depends(get_current_user)):
-    research = await Research.get(ricerca_id)
-    if research is None:
-        raise HTTPException(status_code=404, detail="Ricerca non trovata")
+@router.get("/raccolte/{raccolta_id}/query")
+async def list_raccolta_queries(raccolta_id: str, current_user: User = Depends(get_current_user)):
+    library = await Library.get(raccolta_id)
+    if library is None:
+        raise HTTPException(status_code=404, detail="Raccolta non trovata")
 
-    await require_access(research, current_user)
+    await require_access(library, current_user)
 
     all_queries = await Query.find_all().to_list()
-    my_queries = [q for q in all_queries if linked_id(q.research) == str(research.id)]
+    my_queries = [q for q in all_queries if linked_id(q.library) == str(library.id)]
     # Più recenti prima, stesso trucco ObjectId usato altrove in questo file.
     my_queries.sort(key=lambda q: str(q.id), reverse=True)
 
@@ -433,17 +433,17 @@ def _query_criteria(obj) -> tuple:
     )
 
 
-@router.post("/ricerche/{ricerca_id}/query")
-async def create_ricerca_query(
-    ricerca_id: str, data: QueryCreate, current_user: User = Depends(get_current_user)
+@router.post("/raccolte/{raccolta_id}/query")
+async def create_raccolta_query(
+    raccolta_id: str, data: QueryCreate, current_user: User = Depends(get_current_user)
 ):
-    research = await Research.get(ricerca_id)
-    if research is None:
-        raise HTTPException(status_code=404, detail="Ricerca non trovata")
+    library = await Library.get(raccolta_id)
+    if library is None:
+        raise HTTPException(status_code=404, detail="Raccolta non trovata")
 
     # Chiunque partecipi (non solo il proprietario) può salvare una query: è
-    # condivisa con tutta la Ricerca, coerente con Team/Cronologia.
-    await require_access(research, current_user)
+    # condivisa con tutta la Raccolta, coerente con Team/Cronologia.
+    await require_access(library, current_user)
 
     name = data.name.strip()
     if not name:
@@ -452,14 +452,14 @@ async def create_ricerca_query(
     # Ripetere la stessa ricerca (es. il salvataggio automatico alla prima
     # aggiunta di un articolo, in routes/ricerca.py lato frontend) non deve
     # accumulare doppioni identici in "Query salvate": se una query con
-    # esattamente questi criteri esiste già per la Ricerca, si riusa quella
+    # esattamente questi criteri esiste già per la Raccolta, si riusa quella
     # invece di crearne una nuova.
     all_queries = await Query.find_all().to_list()
     existing = next(
         (
             q
             for q in all_queries
-            if linked_id(q.research) == str(research.id) and _query_criteria(q) == _query_criteria(data)
+            if linked_id(q.library) == str(library.id) and _query_criteria(q) == _query_criteria(data)
         ),
         None,
     )
@@ -467,7 +467,7 @@ async def create_ricerca_query(
         return serialize_query(existing)
 
     query = Query(
-        research=research,
+        library=library,
         name=name,
         keyword_include=data.keyword_include,
         keyword_exclude=data.keyword_exclude,
@@ -483,18 +483,18 @@ async def create_ricerca_query(
     return serialize_query(query)
 
 
-@router.get("/ricerche/{ricerca_id}/team")
-async def list_ricerca_team(ricerca_id: str, current_user: User = Depends(get_current_user)):
-    research = await Research.get(ricerca_id)
-    if research is None:
-        raise HTTPException(status_code=404, detail="Ricerca non trovata")
+@router.get("/raccolte/{raccolta_id}/team")
+async def list_raccolta_team(raccolta_id: str, current_user: User = Depends(get_current_user)):
+    library = await Library.get(raccolta_id)
+    if library is None:
+        raise HTTPException(status_code=404, detail="Raccolta non trovata")
 
-    await require_access(research, current_user)
+    await require_access(library, current_user)
 
     # Il proprietario fa sempre parte del team, anche se per qualche motivo
-    # non avesse (più) una Participation propria collegata alla Ricerca.
+    # non avesse (più) una Participation propria collegata alla Raccolta.
     members = {}
-    owner = await User.get(research.owner.ref.id)
+    owner = await User.get(library.owner.ref.id)
     if owner is not None:
         members[str(owner.id)] = {
             "id": str(owner.id),
@@ -505,7 +505,7 @@ async def list_ricerca_team(ricerca_id: str, current_user: User = Depends(get_cu
 
     all_participations = await Participation.find_all().to_list()
     for r in all_participations:
-        if linked_id(r.research) != str(research.id) or not r.active:
+        if linked_id(r.library) != str(library.id) or not r.active:
             continue
         user_id = linked_id(r.user)
         if user_id in members:
@@ -518,36 +518,36 @@ async def list_ricerca_team(ricerca_id: str, current_user: User = Depends(get_cu
         "members": list(members.values()),
         # Così il frontend sa se mostrare il form di invito senza dover
         # ricavarlo confrontando la propria identità con la lista dei membri.
-        "is_owner": linked_id(research.owner) == str(current_user.id),
+        "is_owner": linked_id(library.owner) == str(current_user.id),
     }
 
 
-@router.delete("/ricerche/{ricerca_id}/team/{user_id}")
-async def remove_team_member(ricerca_id: str, user_id: str, current_user: User = Depends(get_current_user)):
-    research = await Research.get(ricerca_id)
-    if research is None:
-        raise HTTPException(status_code=404, detail="Ricerca non trovata")
-    if linked_id(research.owner) != str(current_user.id):
+@router.delete("/raccolte/{raccolta_id}/team/{user_id}")
+async def remove_team_member(raccolta_id: str, user_id: str, current_user: User = Depends(get_current_user)):
+    library = await Library.get(raccolta_id)
+    if library is None:
+        raise HTTPException(status_code=404, detail="Raccolta non trovata")
+    if linked_id(library.owner) != str(current_user.id):
         raise HTTPException(status_code=403, detail="Solo il proprietario può rimuovere membri")
-    if user_id == linked_id(research.owner):
+    if user_id == linked_id(library.owner):
         raise HTTPException(status_code=400, detail="Il proprietario non può rimuovere se stesso")
 
     all_participations = await Participation.find_all().to_list()
     to_remove = [
         r
         for r in all_participations
-        if linked_id(r.research) == str(research.id) and linked_id(r.user) == user_id and r.active
+        if linked_id(r.library) == str(library.id) and linked_id(r.user) == user_id and r.active
     ]
     if not to_remove:
-        raise HTTPException(status_code=404, detail="Utente non nel team di questa ricerca")
+        raise HTTPException(status_code=404, detail="Utente non nel team di questa raccolta")
 
-    # Gli articoli già aggiunti da questo membro restano nella Ricerca (sono un
+    # Gli articoli già aggiunti da questo membro restano nella Raccolta (sono un
     # contributo condiviso, non suoi personalmente, coerente con "Query
     # salvate"). La partecipazione non si cancella ma si chiude con la data di
     # uscita: gli AddedArticle continuano a puntare a una Participation
     # esistente (niente riferimenti orfani) e la Cronologia sa ancora chi li
     # ha aggiunti. Prima la si cancellava, e i suoi articoli sparivano dalla
-    # Ricerca perché nessuna partecipazione li collegava più (voce 126).
+    # Raccolta perché nessuna partecipazione li collegava più (voce 126).
     for r in to_remove:
         r.left_on = date.today()
         await r.save()
@@ -555,46 +555,46 @@ async def remove_team_member(ricerca_id: str, user_id: str, current_user: User =
     return {"message": "Membro rimosso dal team"}
 
 
-@router.post("/ricerche/{ricerca_id}/leave")
-async def leave_ricerca(ricerca_id: str, current_user: User = Depends(get_current_user)):
+@router.post("/raccolte/{raccolta_id}/leave")
+async def leave_raccolta(raccolta_id: str, current_user: User = Depends(get_current_user)):
     """Azione self-service simmetrica a remove_team_member: un membro (non il
-    proprietario) può abbandonare una Ricerca di propria iniziativa, senza
+    proprietario) può abbandonare una Raccolta di propria iniziativa, senza
     passare dal proprietario."""
-    research = await Research.get(ricerca_id)
-    if research is None:
-        raise HTTPException(status_code=404, detail="Ricerca non trovata")
-    if linked_id(research.owner) == str(current_user.id):
-        raise HTTPException(status_code=400, detail="Il proprietario non può abbandonare la propria Ricerca")
+    library = await Library.get(raccolta_id)
+    if library is None:
+        raise HTTPException(status_code=404, detail="Raccolta non trovata")
+    if linked_id(library.owner) == str(current_user.id):
+        raise HTTPException(status_code=400, detail="Il proprietario non può abbandonare la propria Raccolta")
 
     all_participations = await Participation.find_all().to_list()
     my_participations = [
         r
         for r in all_participations
-        if linked_id(r.research) == str(research.id) and linked_id(r.user) == str(current_user.id) and r.active
+        if linked_id(r.library) == str(library.id) and linked_id(r.user) == str(current_user.id) and r.active
     ]
     if not my_participations:
-        raise HTTPException(status_code=403, detail="Non partecipi a questa ricerca")
+        raise HTTPException(status_code=403, detail="Non partecipi a questa raccolta")
 
     # Stessa scelta di remove_team_member: gli articoli già aggiunti restano nella
-    # Ricerca come contributo condiviso, la partecipazione si chiude con la
+    # Raccolta come contributo condiviso, la partecipazione si chiude con la
     # data di uscita invece di essere cancellata.
     for r in my_participations:
         r.left_on = date.today()
         await r.save()
 
-    return {"message": "Hai abbandonato la Ricerca"}
+    return {"message": "Hai abbandonato la Raccolta"}
 
 
 class InviteCreate(BaseModel):
     email: EmailStr
 
 
-@router.post("/ricerche/{ricerca_id}/invite")
-async def invite_to_ricerca(ricerca_id: str, data: InviteCreate, current_user: User = Depends(get_current_user)):
-    research = await Research.get(ricerca_id)
-    if research is None:
-        raise HTTPException(status_code=404, detail="Ricerca non trovata")
-    if linked_id(research.owner) != str(current_user.id):
+@router.post("/raccolte/{raccolta_id}/invite")
+async def invite_to_raccolta(raccolta_id: str, data: InviteCreate, current_user: User = Depends(get_current_user)):
+    library = await Library.get(raccolta_id)
+    if library is None:
+        raise HTTPException(status_code=404, detail="Raccolta non trovata")
+    if linked_id(library.owner) != str(current_user.id):
         raise HTTPException(status_code=403, detail="Solo il proprietario può invitare nuovi membri")
 
     email = data.email.strip()
@@ -603,15 +603,15 @@ async def invite_to_ricerca(ricerca_id: str, data: InviteCreate, current_user: U
 
     existing_user = await User.find_one(Or(User.email == email, User.additional_emails == email))
     if existing_user is not None:
-        if linked_id(research.owner) == str(existing_user.id):
-            raise HTTPException(status_code=400, detail="È già il proprietario di questa ricerca")
+        if linked_id(library.owner) == str(existing_user.id):
+            raise HTTPException(status_code=400, detail="È già il proprietario di questa raccolta")
         all_participations = await Participation.find_all().to_list()
         already_participant = any(
-            linked_id(r.research) == str(research.id) and linked_id(r.user) == str(existing_user.id) and r.active
+            linked_id(r.library) == str(library.id) and linked_id(r.user) == str(existing_user.id) and r.active
             for r in all_participations
         )
         if already_participant:
-            raise HTTPException(status_code=400, detail="È già nel team di questa ricerca")
+            raise HTTPException(status_code=400, detail="È già nel team di questa raccolta")
 
     # Un invito pendente esistente per la stessa combinazione viene riusato
     # (rimandando l'email con un token fresco) invece di accumularne uno
@@ -621,17 +621,17 @@ async def invite_to_ricerca(ricerca_id: str, data: InviteCreate, current_user: U
         (
             i
             for i in all_invites
-            if linked_id(i.research) == str(research.id) and i.receiver_email == email and i.state == "pending"
+            if linked_id(i.library) == str(library.id) and i.receiver_email == email and i.state == "pending"
         ),
         None,
     )
     if invite is None:
-        invite = Invite(sender=current_user, receiver_email=email, research=research, state="pending", date_sent=date.today())
+        invite = Invite(sender=current_user, receiver_email=email, library=library, state="pending", date_sent=date.today())
         await invite.insert()
 
     token = create_action_token(email, "invite", expires_hours=24 * 7, invite_id=str(invite.id))
     accept_url = f"{FRONTEND_URL}/inviti/accetta?token={token}"
-    subject, html = build_invite_email(current_user.name, research.name, accept_url)
+    subject, html = build_invite_email(current_user.name, library.name, accept_url)
     # A differenza delle notifiche di cambio password, qui l'invio è l'intera
     # azione richiesta: se fallisce, chi invita deve saperlo con un errore
     # leggibile (non un log silenzioso, ma nemmeno un 500 grezzo).
@@ -645,16 +645,16 @@ async def invite_to_ricerca(ricerca_id: str, data: InviteCreate, current_user: U
     return {"message": "Invito inviato"}
 
 
-@router.get("/ricerche/{ricerca_id}/invites")
-async def list_ricerca_invites(ricerca_id: str, current_user: User = Depends(get_current_user)):
-    research = await Research.get(ricerca_id)
-    if research is None:
-        raise HTTPException(status_code=404, detail="Ricerca non trovata")
-    if linked_id(research.owner) != str(current_user.id):
+@router.get("/raccolte/{raccolta_id}/invites")
+async def list_raccolta_invites(raccolta_id: str, current_user: User = Depends(get_current_user)):
+    library = await Library.get(raccolta_id)
+    if library is None:
+        raise HTTPException(status_code=404, detail="Raccolta non trovata")
+    if linked_id(library.owner) != str(current_user.id):
         raise HTTPException(status_code=403, detail="Solo il proprietario può vedere gli inviti mandati")
 
     all_invites = await Invite.find_all().to_list()
-    related = [i for i in all_invites if linked_id(i.research) == str(research.id)]
+    related = [i for i in all_invites if linked_id(i.library) == str(library.id)]
     # Più recenti prima, stesso trucco ObjectId usato altrove in questo file.
     related.sort(key=lambda i: str(i.id), reverse=True)
 
@@ -671,16 +671,16 @@ async def list_ricerca_invites(ricerca_id: str, current_user: User = Depends(get
     }
 
 
-@router.delete("/ricerche/{ricerca_id}")
-async def delete_ricerca(ricerca_id: str, current_user: User = Depends(get_current_user)):
-    research = await Research.get(ricerca_id)
-    if research is None:
-        raise HTTPException(status_code=404, detail="Ricerca non trovata")
-    if linked_id(research.owner) != str(current_user.id):
-        raise HTTPException(status_code=403, detail="Solo il proprietario può eliminare questa ricerca")
+@router.delete("/raccolte/{raccolta_id}")
+async def delete_raccolta(raccolta_id: str, current_user: User = Depends(get_current_user)):
+    library = await Library.get(raccolta_id)
+    if library is None:
+        raise HTTPException(status_code=404, detail="Raccolta non trovata")
+    if linked_id(library.owner) != str(current_user.id):
+        raise HTTPException(status_code=403, detail="Solo il proprietario può eliminare questa raccolta")
 
     all_participations = await Participation.find_all().to_list()
-    related_participations = [r for r in all_participations if linked_id(r.research) == str(research.id)]
+    related_participations = [r for r in all_participations if linked_id(r.library) == str(library.id)]
 
     if related_participations:
         related_ids = {str(r.id) for r in related_participations}
@@ -693,103 +693,103 @@ async def delete_ricerca(ricerca_id: str, current_user: User = Depends(get_curre
 
     all_queries = await Query.find_all().to_list()
     for query in all_queries:
-        if linked_id(query.research) == str(research.id):
+        if linked_id(query.library) == str(library.id):
             await query.delete()
 
     all_invites = await Invite.find_all().to_list()
     for invite in all_invites:
-        if linked_id(invite.research) == str(research.id):
+        if linked_id(invite.library) == str(library.id):
             await invite.delete()
 
     all_groups = await DuplicateGroup.find_all().to_list()
     for group in all_groups:
-        if linked_id(group.research) == str(research.id):
+        if linked_id(group.library) == str(library.id):
             await group.delete()
 
     for seen in await SeenArticle.find_all().to_list():
-        if linked_id(seen.research) == str(research.id):
+        if linked_id(seen.library) == str(library.id):
             await seen.delete()
 
-    # Condivisioni delle chiavi API verso questa Ricerca (dizionario
-    # source_id -> lista di id di Research): senza questa pulizia resterebbero
-    # id di una Ricerca che non esiste più.
-    research_id = str(research.id)
+    # Condivisioni delle chiavi API verso questa Raccolta (dizionario
+    # source_id -> lista di id di Library): senza questa pulizia resterebbero
+    # id di una Raccolta che non esiste più.
+    library_id = str(library.id)
     all_users = await User.find_all().to_list()
     for user in all_users:
-        if not any(research_id in ids for ids in user.api_key_shared_with.values()):
+        if not any(library_id in ids for ids in user.api_key_shared_with.values()):
             continue
         user.api_key_shared_with = {
-            source: [i for i in ids if i != research_id] for source, ids in user.api_key_shared_with.items()
+            source: [i for i in ids if i != library_id] for source, ids in user.api_key_shared_with.items()
         }
         await user.save()
 
-    await research.delete()
-    return {"message": "Ricerca eliminata"}
+    await library.delete()
+    return {"message": "Raccolta eliminata"}
 
 
 class AddArticleIn(BaseModel):
     article: Dict[str, Any]
 
 
-@router.post("/ricerche/{ricerca_id}/articoli")
-async def add_article_to_ricerca(
-    ricerca_id: str, data: AddArticleIn, current_user: User = Depends(get_current_user)
+@router.post("/raccolte/{raccolta_id}/articoli")
+async def add_article_to_raccolta(
+    raccolta_id: str, data: AddArticleIn, current_user: User = Depends(get_current_user)
 ):
-    research = await Research.get(ricerca_id)
-    if research is None:
-        raise HTTPException(status_code=404, detail="Ricerca non trovata")
+    library = await Library.get(raccolta_id)
+    if library is None:
+        raise HTTPException(status_code=404, detail="Raccolta non trovata")
 
     all_participations = await Participation.find_all().to_list()
     my_participation = next(
         (
             r
             for r in all_participations
-            if linked_id(r.research) == str(research.id) and linked_id(r.user) == str(current_user.id) and r.active
+            if linked_id(r.library) == str(library.id) and linked_id(r.user) == str(current_user.id) and r.active
         ),
         None,
     )
     if my_participation is None:
-        raise HTTPException(status_code=403, detail="Non partecipi a questa ricerca")
+        raise HTTPException(status_code=403, detail="Non partecipi a questa raccolta")
 
     article = await Article.get(data.article.get("id"))
     if article is None:
         article = Article(**data.article)
         await article.insert()
 
-    if await find_saved_in_research(str(research.id), {article.id}) is not None:
+    if await find_saved_in_library(str(library.id), {article.id}) is not None:
         return {"message": ALREADY_PRESENT_MESSAGE, "already_present": True}
 
-    cross_match = await find_cross_session_duplicate(str(research.id), [article], exclude_ids={article.id})
+    cross_match = await find_cross_session_duplicate(str(library.id), [article], exclude_ids={article.id})
     if cross_match is None:
         await AddedArticle(participation=my_participation, article=article).insert()
-        return {"message": "Articolo aggiunto alla ricerca"}
+        return {"message": "Articolo aggiunto alla raccolta"}
 
     # Un articolo equivalente (sorgente diversa, stesso articolo) risulta già
     # salvato da una ricerca precedente: non diventa una seconda voce
     # "primaria" tra i salvati, ma un'alternativa nel suo DuplicateGroup —
     # stessa scelta già fatta per i duplicati trovati dentro un'unica ricerca.
     duplicate_of, duplicate_added = cross_match
-    await attach_as_duplicate_alternatives(research, duplicate_added, duplicate_of.id, [article.id])
+    await attach_as_duplicate_alternatives(library, duplicate_added, duplicate_of.id, [article.id])
 
     return {
-        "message": "Un articolo equivalente era già salvato in questa Ricerca: aggiunto come alternativa nella tab Deduplicazione",
+        "message": "Un articolo equivalente era già salvato in questa Raccolta: aggiunto come alternativa nella tab Deduplicazione",
         "duplicate_of": duplicate_of.id,
     }
 
 
 # `:path` per accettare l'id articolo così com'è: per molte sorgenti è una URL
 # intera (es. "http://arxiv.org/abs/..."), con "/" che altrimenti verrebbe
-# spezzata su più segmenti di path (stesso motivo di remove_article_from_ricerca).
-@router.post("/ricerche/{ricerca_id}/articoli/{article_id:path}/enrich")
-async def enrich_article(ricerca_id: str, article_id: str, current_user: User = Depends(get_current_user)):
-    research = await Research.get(ricerca_id)
-    if research is None:
-        raise HTTPException(status_code=404, detail="Ricerca non trovata")
+# spezzata su più segmenti di path (stesso motivo di remove_article_from_raccolta).
+@router.post("/raccolte/{raccolta_id}/articoli/{article_id:path}/enrich")
+async def enrich_article(raccolta_id: str, article_id: str, current_user: User = Depends(get_current_user)):
+    library = await Library.get(raccolta_id)
+    if library is None:
+        raise HTTPException(status_code=404, detail="Raccolta non trovata")
 
     # Non distruttiva (riempie solo campi vuoti, non sovrascrive nulla):
     # aperta a chiunque partecipi, non solo al proprietario — stessa apertura
-    # di add_article_to_ricerca.
-    await require_access(research, current_user)
+    # di add_article_to_raccolta.
+    await require_access(library, current_user)
 
     article = await Article.get(article_id)
     if article is None:
@@ -808,7 +808,7 @@ async def enrich_article(ricerca_id: str, article_id: str, current_user: User = 
 
 
 class ArticleSelectionIn(BaseModel):
-    # Articoli spuntati nell'Overview: None (o body assente) = tutti quelli della Ricerca.
+    # Articoli spuntati nell'Overview: None (o body assente) = tutti quelli della Raccolta.
     article_ids: Optional[List[str]] = None
 
 
@@ -819,27 +819,27 @@ def only_selected(added_list: list, selection: Optional[ArticleSelectionIn]) -> 
     return [a for a in added_list if linked_id(a.article) in wanted]
 
 
-@router.post("/ricerche/{ricerca_id}/articoli/enrich-all")
+@router.post("/raccolte/{raccolta_id}/articoli/enrich-all")
 async def enrich_all_articles(
-    ricerca_id: str,
+    raccolta_id: str,
     selection: Optional[ArticleSelectionIn] = None,
     current_user: User = Depends(get_current_user),
 ):
-    """Come enrich_article, ma per tutti gli articoli salvati della Ricerca
+    """Come enrich_article, ma per tutti gli articoli salvati della Raccolta
     in un colpo solo — non solo la pagina corrente di /articoli (che è
-    paginata): stessa query "tutti gli AddedArticle della Ricerca" già usata
-    da export_ricerca_articles. Un articolo che fallisce (nessun
+    paginata): stessa query "tutti gli AddedArticle della Raccolta" già usata
+    da export_raccolta_articles. Un articolo che fallisce (nessun
     identificativo, dato non trovato...) non deve bloccare gli altri, stessa
     filosofia resiliente di search_all_sources — l'errore viene raccolto e
     restituito, non propagato."""
-    research = await Research.get(ricerca_id)
-    if research is None:
-        raise HTTPException(status_code=404, detail="Ricerca non trovata")
+    library = await Library.get(raccolta_id)
+    if library is None:
+        raise HTTPException(status_code=404, detail="Raccolta non trovata")
 
-    await require_access(research, current_user)
+    await require_access(library, current_user)
 
     all_participations = await Participation.find_all().to_list()
-    related_participation_ids = {str(r.id) for r in all_participations if linked_id(r.research) == str(research.id)}
+    related_participation_ids = {str(r.id) for r in all_participations if linked_id(r.library) == str(library.id)}
     all_added = await AddedArticle.find_all().to_list()
     my_added = [a for a in all_added if linked_id(a.participation) in related_participation_ids]
 
@@ -852,7 +852,7 @@ async def enrich_all_articles(
         article_id = linked_id(added.article)
         if article_id in seen_article_ids:
             # Stesso articolo aggiunto da più membri separatamente (un
-            # AddedArticle a testa, come già gestito da remove_article_from_ricerca):
+            # AddedArticle a testa, come già gestito da remove_article_from_raccolta):
             # arricchirlo due volte nello stesso giro non serve a nulla.
             continue
         seen_article_ids.add(article_id)
@@ -878,8 +878,8 @@ async def enrich_all_articles(
     }
 
 
-@router.post("/ricerche/{ricerca_id}/articoli/{article_id:path}/check-version")
-async def check_article_version(ricerca_id: str, article_id: str, current_user: User = Depends(get_current_user)):
+@router.post("/raccolte/{raccolta_id}/articoli/{article_id:path}/check-version")
+async def check_article_version(raccolta_id: str, article_id: str, current_user: User = Depends(get_current_user)):
     """Controllo manuale (non ancora automatico/periodico — richiesto così
     per ora, vedi docs/monitoraggio-versioni-e-query.md) di una nuova
     versione per un singolo articolo già salvato: prima una revisione della
@@ -890,11 +890,11 @@ async def check_article_version(ricerca_id: str, article_id: str, current_user: 
     un duplicato qualunque; una revisione della stessa fonte viene invece
     applicata sul posto (stessa politica non distruttiva di apply_enrichment:
     riempie solo i campi vuoti, non sovrascrive mai)."""
-    research = await Research.get(ricerca_id)
-    if research is None:
-        raise HTTPException(status_code=404, detail="Ricerca non trovata")
+    library = await Library.get(raccolta_id)
+    if library is None:
+        raise HTTPException(status_code=404, detail="Raccolta non trovata")
 
-    await require_access(research, current_user)
+    await require_access(library, current_user)
 
     article = await Article.get(article_id)
     if article is None:
@@ -922,9 +922,9 @@ async def check_article_version(ricerca_id: str, article_id: str, current_user: 
         }
 
     # kind == "new_source": upsert dell'articolo candidato nella cache
-    # globale (stesso pattern di add_article_to_ricerca) e aggancio come
+    # globale (stesso pattern di add_article_to_raccolta) e aggancio come
     # alternativa al gruppo di quello già salvato — individuato tra tutti gli
-    # AddedArticle della Ricerca, non solo quelli dell'utente corrente: un
+    # AddedArticle della Raccolta, non solo quelli dell'utente corrente: un
     # membro qualunque può avere salvato l'originale.
     candidate = result["candidate"]
     existing_candidate = await Article.get(candidate.id)
@@ -934,7 +934,7 @@ async def check_article_version(ricerca_id: str, article_id: str, current_user: 
         candidate = existing_candidate
 
     all_participations = await Participation.find_all().to_list()
-    related_participation_ids = {str(r.id) for r in all_participations if linked_id(r.research) == str(research.id)}
+    related_participation_ids = {str(r.id) for r in all_participations if linked_id(r.library) == str(library.id)}
     all_added = await AddedArticle.find_all().to_list()
     anchor_added = next(
         (
@@ -945,7 +945,7 @@ async def check_article_version(ricerca_id: str, article_id: str, current_user: 
         None,
     )
     if anchor_added is not None:
-        await attach_as_duplicate_alternatives(research, anchor_added, article.id, [candidate.id])
+        await attach_as_duplicate_alternatives(library, anchor_added, article.id, [candidate.id])
 
     return {
         "found": True,
@@ -955,26 +955,26 @@ async def check_article_version(ricerca_id: str, article_id: str, current_user: 
     }
 
 
-@router.post("/ricerche/{ricerca_id}/articoli/check-version-all")
+@router.post("/raccolte/{raccolta_id}/articoli/check-version-all")
 async def check_all_articles_version(
-    ricerca_id: str,
+    raccolta_id: str,
     selection: Optional[ArticleSelectionIn] = None,
     current_user: User = Depends(get_current_user),
 ):
     """Come check_article_version, ma per tutti gli articoli salvati della
-    Ricerca in un colpo solo — stessa query research-wide già usata da
-    enrich_all_articles ed export_ricerca_articles. Un articolo che non trova
+    Raccolta in un colpo solo — stessa query library-wide già usata da
+    enrich_all_articles ed export_raccolta_articles. Un articolo che non trova
     nulla, o per cui la fonte non è raggiungibile, non blocca gli altri,
     stessa filosofia resiliente di search_all_sources/enrich_all_articles:
     l'errore viene raccolto e restituito, non propagato."""
-    research = await Research.get(ricerca_id)
-    if research is None:
-        raise HTTPException(status_code=404, detail="Ricerca non trovata")
+    library = await Library.get(raccolta_id)
+    if library is None:
+        raise HTTPException(status_code=404, detail="Raccolta non trovata")
 
-    await require_access(research, current_user)
+    await require_access(library, current_user)
 
     all_participations = await Participation.find_all().to_list()
-    related_participation_ids = {str(r.id) for r in all_participations if linked_id(r.research) == str(research.id)}
+    related_participation_ids = {str(r.id) for r in all_participations if linked_id(r.library) == str(library.id)}
     all_added = await AddedArticle.find_all().to_list()
     my_added = [a for a in all_added if linked_id(a.participation) in related_participation_ids]
 
@@ -1027,7 +1027,7 @@ async def check_all_articles_version(
         else:
             candidate = existing_candidate
 
-        await attach_as_duplicate_alternatives(research, added, article.id, [candidate.id])
+        await attach_as_duplicate_alternatives(library, added, article.id, [candidate.id])
         new_sources.append(
             {
                 "article_id": article.id,
@@ -1052,23 +1052,23 @@ class AddArticleGroupIn(BaseModel):
     articles: List[Dict[str, Any]]
 
 
-@router.post("/ricerche/{ricerca_id}/articoli/group")
-async def add_article_group_to_ricerca(
-    ricerca_id: str, data: AddArticleGroupIn, current_user: User = Depends(get_current_user)
+@router.post("/raccolte/{raccolta_id}/articoli/group")
+async def add_article_group_to_raccolta(
+    raccolta_id: str, data: AddArticleGroupIn, current_user: User = Depends(get_current_user)
 ):
     if not data.articles:
         raise HTTPException(status_code=400, detail="Nessun articolo nel gruppo")
 
-    research = await Research.get(ricerca_id)
-    if research is None:
-        raise HTTPException(status_code=404, detail="Ricerca non trovata")
+    library = await Library.get(raccolta_id)
+    if library is None:
+        raise HTTPException(status_code=404, detail="Raccolta non trovata")
 
-    my_participation = await find_my_participation(str(research.id), str(current_user.id))
+    my_participation = await find_my_participation(str(library.id), str(current_user.id))
     if my_participation is None:
-        raise HTTPException(status_code=403, detail="Non partecipi a questa ricerca")
+        raise HTTPException(status_code=403, detail="Non partecipi a questa raccolta")
 
     # Upsert di ogni articolo del gruppo nella cache globale (stesso pattern
-    # di add_article_to_ricerca), non solo di quello scelto: le alternative
+    # di add_article_to_raccolta), non solo di quello scelto: le alternative
     # scartate devono comunque esistere come Article per poter essere
     # mostrate più tardi nella tab Deduplicazione.
     articles = []
@@ -1084,12 +1084,12 @@ async def add_article_group_to_ricerca(
     # Uno degli articoli del gruppo è già salvato così com'è (stesso id), da
     # qualunque membro: il gruppo diventa alternativa di quella voce, senza
     # crearne una seconda.
-    saved = await find_saved_in_research(str(research.id), group_ids)
+    saved = await find_saved_in_library(str(library.id), group_ids)
     if saved is not None:
         saved_id = linked_id(saved.article)
         others = [a.id for a in articles if a.id != saved_id]
         if others:
-            await attach_as_duplicate_alternatives(research, saved, saved_id, others)
+            await attach_as_duplicate_alternatives(library, saved, saved_id, others)
         return {"message": ALREADY_PRESENT_MESSAGE, "already_present": True, "chosen_article_id": saved_id}
 
     # Duplicato incrociato: uno di questi articoli corrisponde a un articolo
@@ -1098,41 +1098,41 @@ async def add_article_group_to_ricerca(
     # ricerca corrente). In quel caso l'intero gruppo diventa alternativa
     # dell'articolo già salvato, invece di creare una seconda voce
     # "primaria" per lo stesso articolo tra i salvati.
-    cross_match = await find_cross_session_duplicate(str(research.id), articles, exclude_ids=group_ids)
+    cross_match = await find_cross_session_duplicate(str(library.id), articles, exclude_ids=group_ids)
     if cross_match is not None:
         anchor_article, anchor_added = cross_match
-        await attach_as_duplicate_alternatives(research, anchor_added, anchor_article.id, [a.id for a in articles])
+        await attach_as_duplicate_alternatives(library, anchor_added, anchor_article.id, [a.id for a in articles])
         return {
-            "message": "Gruppo aggiunto come alternativa a un articolo già salvato in questa Ricerca",
+            "message": "Gruppo aggiunto come alternativa a un articolo già salvato in questa Raccolta",
             "chosen_article_id": anchor_article.id,
         }
 
-    chosen = pick_preferred(articles, research.source_priority)
+    chosen = pick_preferred(articles, library.source_priority)
     alternative_ids = [a.id for a in articles if a.id != chosen.id]
 
     added = AddedArticle(participation=my_participation, article=chosen)
     await added.insert()
 
-    # Se questo stesso articolo scelto ha già un gruppo in questa Ricerca
+    # Se questo stesso articolo scelto ha già un gruppo in questa Raccolta
     # (es. lo stesso gruppo aggiunto due volte, o due gruppi diversi che
     # condividono la preferenza), estende le alternative invece di crearne
     # uno nuovo — niente doppioni nella tab Deduplicazione.
     if alternative_ids:
-        await attach_as_duplicate_alternatives(research, added, chosen.id, alternative_ids)
+        await attach_as_duplicate_alternatives(library, added, chosen.id, alternative_ids)
 
-    return {"message": "Gruppo aggiunto alla ricerca", "chosen_article_id": chosen.id}
+    return {"message": "Gruppo aggiunto alla raccolta", "chosen_article_id": chosen.id}
 
 
-@router.get("/ricerche/{ricerca_id}/duplicate-groups")
-async def list_duplicate_groups(ricerca_id: str, current_user: User = Depends(get_current_user)):
-    research = await Research.get(ricerca_id)
-    if research is None:
-        raise HTTPException(status_code=404, detail="Ricerca non trovata")
+@router.get("/raccolte/{raccolta_id}/duplicate-groups")
+async def list_duplicate_groups(raccolta_id: str, current_user: User = Depends(get_current_user)):
+    library = await Library.get(raccolta_id)
+    if library is None:
+        raise HTTPException(status_code=404, detail="Raccolta non trovata")
 
-    await require_access(research, current_user)
+    await require_access(library, current_user)
 
     all_groups = await DuplicateGroup.find_all().to_list()
-    my_groups = [g for g in all_groups if linked_id(g.research) == str(research.id)]
+    my_groups = [g for g in all_groups if linked_id(g.library) == str(library.id)]
 
     groups = []
     for g in my_groups:
@@ -1168,22 +1168,22 @@ class ChooseDuplicateIn(BaseModel):
     article_id: str
 
 
-@router.post("/ricerche/{ricerca_id}/duplicate-groups/{group_id}/choose")
+@router.post("/raccolte/{raccolta_id}/duplicate-groups/{group_id}/choose")
 async def choose_duplicate(
-    ricerca_id: str, group_id: str, data: ChooseDuplicateIn, current_user: User = Depends(get_current_user)
+    raccolta_id: str, group_id: str, data: ChooseDuplicateIn, current_user: User = Depends(get_current_user)
 ):
-    research = await Research.get(ricerca_id)
-    if research is None:
-        raise HTTPException(status_code=404, detail="Ricerca non trovata")
+    library = await Library.get(raccolta_id)
+    if library is None:
+        raise HTTPException(status_code=404, detail="Raccolta non trovata")
 
-    await require_access(research, current_user)
+    await require_access(library, current_user)
 
-    my_participation = await find_my_participation(str(research.id), str(current_user.id))
+    my_participation = await find_my_participation(str(library.id), str(current_user.id))
     if my_participation is None:
-        raise HTTPException(status_code=403, detail="Non partecipi a questa ricerca")
+        raise HTTPException(status_code=403, detail="Non partecipi a questa raccolta")
 
     group = await DuplicateGroup.get(group_id)
-    if group is None or linked_id(group.research) != str(research.id):
+    if group is None or linked_id(group.library) != str(library.id):
         raise HTTPException(status_code=404, detail="Gruppo non trovato")
 
     current_added = await AddedArticle.get(group.added_article.ref.id)
@@ -1214,20 +1214,20 @@ async def choose_duplicate(
     return {"message": "Scelta aggiornata", "chosen_article_id": new_article.id}
 
 
-@router.get("/ricerche/{ricerca_id}/source-priority")
-async def get_source_priority(ricerca_id: str, current_user: User = Depends(get_current_user)):
-    research = await Research.get(ricerca_id)
-    if research is None:
-        raise HTTPException(status_code=404, detail="Ricerca non trovata")
+@router.get("/raccolte/{raccolta_id}/source-priority")
+async def get_source_priority(raccolta_id: str, current_user: User = Depends(get_current_user)):
+    library = await Library.get(raccolta_id)
+    if library is None:
+        raise HTTPException(status_code=404, detail="Raccolta non trovata")
 
-    await require_access(research, current_user)
+    await require_access(library, current_user)
 
     return {
-        "sources": research.source_priority or DEFAULT_SOURCE_PRIORITY,
+        "sources": library.source_priority or DEFAULT_SOURCE_PRIORITY,
         # Così il frontend sa distinguere "non ancora personalizzata" (mostra
         # comunque l'ordine di default, pronto per essere trascinato) da
         # "personalizzata esplicitamente", senza doverlo indovinare.
-        "is_custom": research.source_priority is not None,
+        "is_custom": library.source_priority is not None,
     }
 
 
@@ -1235,14 +1235,14 @@ class SourcePriorityIn(BaseModel):
     sources: List[str]
 
 
-@router.put("/ricerche/{ricerca_id}/source-priority")
+@router.put("/raccolte/{raccolta_id}/source-priority")
 async def set_source_priority(
-    ricerca_id: str, data: SourcePriorityIn, current_user: User = Depends(get_current_user)
+    raccolta_id: str, data: SourcePriorityIn, current_user: User = Depends(get_current_user)
 ):
-    research = await Research.get(ricerca_id)
-    if research is None:
-        raise HTTPException(status_code=404, detail="Ricerca non trovata")
-    if linked_id(research.owner) != str(current_user.id):
+    library = await Library.get(raccolta_id)
+    if library is None:
+        raise HTTPException(status_code=404, detail="Raccolta non trovata")
+    if linked_id(library.owner) != str(current_user.id):
         raise HTTPException(status_code=403, detail="Solo il proprietario può modificare la classifica delle sorgenti")
 
     if set(data.sources) != set(DEFAULT_SOURCE_PRIORITY) or len(data.sources) != len(DEFAULT_SOURCE_PRIORITY):
@@ -1250,30 +1250,30 @@ async def set_source_priority(
             status_code=422, detail=f"La classifica deve contenere esattamente: {DEFAULT_SOURCE_PRIORITY}"
         )
 
-    research.source_priority = data.sources
-    await research.save()
+    library.source_priority = data.sources
+    await library.save()
 
-    return {"sources": research.source_priority, "is_custom": True}
+    return {"sources": library.source_priority, "is_custom": True}
 
 
 # `:path` per accettare l'id articolo così com'è: per molte sorgenti è una URL
 # intera (es. "http://arxiv.org/abs/..."), con "/" che altrimenti verrebbe
 # spezzata su più segmenti di path.
-@router.delete("/ricerche/{ricerca_id}/articoli/{article_id:path}")
-async def remove_article_from_ricerca(
-    ricerca_id: str, article_id: str, current_user: User = Depends(get_current_user)
+@router.delete("/raccolte/{raccolta_id}/articoli/{article_id:path}")
+async def remove_article_from_raccolta(
+    raccolta_id: str, article_id: str, current_user: User = Depends(get_current_user)
 ):
-    research = await Research.get(ricerca_id)
-    if research is None:
-        raise HTTPException(status_code=404, detail="Ricerca non trovata")
-    if linked_id(research.owner) != str(current_user.id):
+    library = await Library.get(raccolta_id)
+    if library is None:
+        raise HTTPException(status_code=404, detail="Raccolta non trovata")
+    if linked_id(library.owner) != str(current_user.id):
         raise HTTPException(status_code=403, detail="Solo il proprietario può rimuovere articoli salvati")
 
     all_participations = await Participation.find_all().to_list()
-    related_participation_ids = {str(r.id) for r in all_participations if linked_id(r.research) == str(research.id)}
+    related_participation_ids = {str(r.id) for r in all_participations if linked_id(r.library) == str(library.id)}
 
     all_added = await AddedArticle.find_all().to_list()
-    # Rimuove tutte le istanze salvate di questo articolo nella Ricerca, anche
+    # Rimuove tutte le istanze salvate di questo articolo nella Raccolta, anche
     # se più membri lo avessero aggiunto separatamente (un AddedArticle a
     # testa): dal punto di vista dell'utente è un solo articolo da togliere
     # dalla collezione condivisa, non una per partecipante.
@@ -1294,10 +1294,10 @@ async def remove_article_from_ricerca(
     # non c'è motivo di lasciarlo in giro indefinitamente nel database).
     all_groups = await DuplicateGroup.find_all().to_list()
     for g in all_groups:
-        if linked_id(g.research) == str(research.id) and linked_id(g.added_article) in removed_ids:
+        if linked_id(g.library) == str(library.id) and linked_id(g.added_article) in removed_ids:
             await g.delete()
 
-    return {"message": "Articolo rimosso dalla ricerca"}
+    return {"message": "Articolo rimosso dalla raccolta"}
 
 
 class SeenArticleIn(BaseModel):
@@ -1313,16 +1313,16 @@ class SeenGroupsIn(BaseModel):
     groups: List[List[SeenArticleIn]]
 
 
-async def research_seen_count(research_id: str) -> int:
-    """Articoli visti nella Ricerca. I salvati sono anche visti: quelli che non
+async def library_seen_count(library_id: str) -> int:
+    """Articoli visti nella Raccolta. I salvati sono anche visti: quelli che non
     hanno una voce tra i visti (per esempio salvati prima che il contatore
     esistesse) si aggiungono, così VISTI >= SALVATI."""
-    seen = [s for s in await SeenArticle.find_all().to_list() if linked_id(s.research) == research_id]
+    seen = [s for s in await SeenArticle.find_all().to_list() if linked_id(s.library) == library_id]
     known = {key for s in seen for key in s.keys}
     count = len(seen)
 
     all_participations = await Participation.find_all().to_list()
-    related_participation_ids = {str(p.id) for p in all_participations if linked_id(p.research) == research_id}
+    related_participation_ids = {str(p.id) for p in all_participations if linked_id(p.library) == library_id}
     for added in await AddedArticle.find_all().to_list():
         if linked_id(added.participation) not in related_participation_ids:
             continue
@@ -1336,27 +1336,27 @@ async def research_seen_count(research_id: str) -> int:
     return count
 
 
-@router.get("/ricerche/{ricerca_id}/visti")
-async def get_seen_count(ricerca_id: str, current_user: User = Depends(get_current_user)):
-    research = await Research.get(ricerca_id)
-    if research is None:
-        raise HTTPException(status_code=404, detail="Ricerca non trovata")
-    await require_access(research, current_user)
-    return {"count": await research_seen_count(str(research.id))}
+@router.get("/raccolte/{raccolta_id}/visti")
+async def get_seen_count(raccolta_id: str, current_user: User = Depends(get_current_user)):
+    library = await Library.get(raccolta_id)
+    if library is None:
+        raise HTTPException(status_code=404, detail="Raccolta non trovata")
+    await require_access(library, current_user)
+    return {"count": await library_seen_count(str(library.id))}
 
 
-@router.post("/ricerche/{ricerca_id}/visti")
-async def record_seen(ricerca_id: str, data: SeenGroupsIn, current_user: User = Depends(get_current_user)):
+@router.post("/raccolte/{raccolta_id}/visti")
+async def record_seen(raccolta_id: str, data: SeenGroupsIn, current_user: User = Depends(get_current_user)):
     """Registra come visti i risultati delle ricerche fatte prima di passare
     alla deduplicazione. Un gruppo che condivide una chiave con un articolo già
     visto (da chiunque) non conta di nuovo: ne arricchisce le chiavi."""
-    research = await Research.get(ricerca_id)
-    if research is None:
-        raise HTTPException(status_code=404, detail="Ricerca non trovata")
-    await require_access(research, current_user)
+    library = await Library.get(raccolta_id)
+    if library is None:
+        raise HTTPException(status_code=404, detail="Raccolta non trovata")
+    await require_access(library, current_user)
 
-    research_id = str(research.id)
-    seen = [s for s in await SeenArticle.find_all().to_list() if linked_id(s.research) == research_id]
+    library_id = str(library.id)
+    seen = [s for s in await SeenArticle.find_all().to_list() if linked_id(s.library) == library_id]
     for group in data.groups:
         keys = set()
         for item in group:
@@ -1365,10 +1365,10 @@ async def record_seen(ricerca_id: str, data: SeenGroupsIn, current_user: User = 
             continue
         match = next((s for s in seen if keys & set(s.keys)), None)
         if match is None:
-            new = SeenArticle(research=research, keys=sorted(keys), seen_by=current_user, seen_on=date.today())
+            new = SeenArticle(library=library, keys=sorted(keys), seen_by=current_user, seen_on=date.today())
             await new.insert()
             seen.append(new)
         elif not keys <= set(match.keys):
             match.keys = sorted(set(match.keys) | keys)
             await match.save()
-    return {"count": await research_seen_count(research_id)}
+    return {"count": await library_seen_count(library_id)}

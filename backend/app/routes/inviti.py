@@ -4,12 +4,12 @@ from beanie.operators import Or
 from fastapi import APIRouter, HTTPException
 
 from backend.app.routes.utenti import decode_action_token_payload
-from backend.app.schemas.models import Invite, Research, Participation, User
+from backend.app.schemas.models import Invite, Library, Participation, User
 
 router = APIRouter()
 
 
-# Stesso trucco usato in ricerche.py: `fetch_links=True` va in errore con la
+# Stesso trucco usato in raccolte.py: `fetch_links=True` va in errore con la
 # combinazione beanie/pymongo installata, quindi si confrontano gli id
 # tramite `link.ref.id` invece di risolvere i Link.
 def linked_id(link) -> str:
@@ -27,7 +27,7 @@ async def _get_invite(token: str) -> Invite:
 @router.get("/inviti/{token}")
 async def get_invite(token: str):
     invite = await _get_invite(token)
-    research = await Research.get(invite.research.ref.id)
+    library = await Library.get(invite.library.ref.id)
     sender = await User.get(invite.sender.ref.id)
     # Conta anche se l'email invitata è una additional_email di un account
     # esistente, non solo l'email principale.
@@ -37,8 +37,8 @@ async def get_invite(token: str):
         "state": invite.state,
         "receiver_email": invite.receiver_email,
         "sender_name": sender.name if sender is not None else None,
-        "research_name": research.name if research is not None else None,
-        "research_description": research.description if research is not None else None,
+        "library_name": library.name if library is not None else None,
+        "library_description": library.description if library is not None else None,
         "user_exists": existing_user is not None,
     }
 
@@ -55,20 +55,20 @@ async def accept_invite(token: str):
         # l'invite_token, crea da sola la partecipazione): vedi POST /users.
         raise HTTPException(status_code=404, detail="Nessun account registrato con questa email: registrati per accettare")
 
-    research = await Research.get(invite.research.ref.id)
-    if research is None:
-        raise HTTPException(status_code=404, detail="Ricerca non trovata")
+    library = await Library.get(invite.library.ref.id)
+    if library is None:
+        raise HTTPException(status_code=404, detail="Raccolta non trovata")
 
     all_participations = await Participation.find_all().to_list()
     existing = next(
-        (r for r in all_participations if linked_id(r.research) == str(research.id) and linked_id(r.user) == str(user.id)),
+        (r for r in all_participations if linked_id(r.library) == str(library.id) and linked_id(r.user) == str(user.id)),
         None,
     )
-    if linked_id(research.owner) != str(user.id):
+    if linked_id(library.owner) != str(user.id):
         if existing is None:
-            await Participation(user=user, research=research, date=date.today()).insert()
+            await Participation(user=user, library=library, date=date.today()).insert()
         elif not existing.active:
-            # Chi aveva lasciato la Ricerca (o ne era stato rimosso) e viene
+            # Chi aveva lasciato la Raccolta (o ne era stato rimosso) e viene
             # reinvitato ritrova la stessa partecipazione, con i suoi articoli.
             existing.left_on = None
             existing.date = date.today()
@@ -78,8 +78,8 @@ async def accept_invite(token: str):
     await invite.save()
 
     # Restituito per permettere al frontend di linkare direttamente alla
-    # Ricerca appena accettata, invece che genericamente al login.
-    return {"message": "Invito accettato", "research_id": str(research.id)}
+    # Raccolta appena accettata, invece che genericamente al login.
+    return {"message": "Invito accettato", "library_id": str(library.id)}
 
 
 @router.post("/inviti/{token}/decline")

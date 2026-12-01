@@ -13,7 +13,7 @@ from backend.app.routes.utenti import router as utenti_router
 from backend.app.routes.inviti import router as inviti_router
 from backend.app.routes.keywords import router as keywords_router
 from backend.app.routes.ricerca import router as ricerca_router
-from backend.app.routes.ricerche import router as ricerche_router
+from backend.app.routes.raccolte import router as raccolte_router
 
 # Definisci il context manager per il ciclo di vita
 @asynccontextmanager
@@ -55,7 +55,7 @@ app.add_middleware(
     # Di default il browser nasconde a fetch() ogni header di risposta che
     # non sia nella lista "safe" del CORS: Content-Disposition non c'è, e
     # senza questa riga il frontend non potrebbe leggere il nome file
-    # suggerito dal backend per un export scaricato (vedi /ricerche/{id}/export).
+    # suggerito dal backend per un export scaricato (vedi /raccolte/{id}/export).
     expose_headers=["Content-Disposition"],
 )
 
@@ -63,7 +63,17 @@ app.include_router(utenti_router, prefix="/api")
 app.include_router(inviti_router, prefix="/api")
 app.include_router(keywords_router, prefix="/api")
 app.include_router(ricerca_router, prefix="/api")
-app.include_router(ricerche_router, prefix="/api")
+app.include_router(raccolte_router, prefix="/api")
+
+# Le Ricerche sono diventate Raccolte (voce 140): i vecchi indirizzi
+# /api/ricerche/... restano validi e vengono serviti dalle nuove rotte.
+# shortcut: alias temporaneo, da togliere quando nessun client usa più i vecchi indirizzi.
+@app.middleware("http")
+async def old_ricerche_paths(request: Request, call_next):
+    path = request.scope["path"]
+    if path == "/api/ricerche" or path.startswith("/api/ricerche/"):
+        request.scope["path"] = "/api/raccolte" + path[len("/api/ricerche"):]
+    return await call_next(request)
 
 # File caricati dagli utenti (per ora solo le immagini profilo). Sotto /api
 # per restare dietro allo stesso prefisso di tutto il resto dell'API.

@@ -7,14 +7,14 @@ from beanie import init_beanie
 from cryptography.fernet import Fernet
 
 from backend.app.routes.ricerca import resolve_api_keys
-from backend.app.schemas.models import Participation, Research, User
+from backend.app.schemas.models import Participation, Library, User
 from backend.app.services.utils import cifratura
 
 
 @pytest.fixture(autouse=True)
 async def users_db():
     client = mongomock_motor.AsyncMongoMockClient()
-    await init_beanie(database=client.db_name, document_models=[User, Research, Participation])
+    await init_beanie(database=client.db_name, document_models=[User, Library, Participation])
 
 
 @pytest.fixture(autouse=True)
@@ -88,13 +88,13 @@ async def test_shared_teammate_key_is_decrypted_for_the_search():
     member = User(email="luisa@example.com", password="x")
     await member.insert()
 
-    research = Research(name="R", description="", creation_date=date.today(), owner=owner)
-    await research.insert()
-    owner.api_key_shared_with = {"openalex": [str(research.id)]}
+    library = Library(name="R", description="", creation_date=date.today(), owner=owner)
+    await library.insert()
+    owner.api_key_shared_with = {"openalex": [str(library.id)]}
     await owner.save()
-    await Participation(user=member, research=research, date=date.today()).insert()
+    await Participation(user=member, library=library, date=date.today()).insert()
 
-    keys = await resolve_api_keys(member, str(research.id))
+    keys = await resolve_api_keys(member, str(library.id))
 
     assert keys == {"openalex": "chiave-del-proprietario"}
     saved = await User.get(owner.id)

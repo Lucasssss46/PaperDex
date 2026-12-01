@@ -9,9 +9,9 @@ import mongomock_motor
 import pytest
 from beanie import init_beanie
 
-from backend.app.routes import ricerche
-from backend.app.routes.ricerche import export_ricerca_articles
-from backend.app.schemas.models import AddedArticle, Article, Participation, Research, User
+from backend.app.routes import raccolte
+from backend.app.routes.raccolte import export_raccolta_articles
+from backend.app.schemas.models import AddedArticle, Article, Participation, Library, User
 from backend.app.services.utils import zotero
 from backend.app.services.utils.zotero import (
     UNREACHABLE_MESSAGE,
@@ -140,31 +140,31 @@ async def test_export_via_zotero_restituisce_il_testo_o_none(monkeypatch):
 
 
 @pytest.fixture
-async def research_with_article():
+async def library_with_article():
     client = mongomock_motor.AsyncMongoMockClient()
-    await init_beanie(database=client.db_name, document_models=[User, Research, Participation, AddedArticle, Article])
+    await init_beanie(database=client.db_name, document_models=[User, Library, Participation, AddedArticle, Article])
     owner = await User(email="luca@example.com", password="x").insert()
-    research = await Research(name="Tesi GNN", description="", creation_date=date.today(), owner=owner).insert()
-    participation = await Participation(user=owner, research=research, date=date.today()).insert()
+    library = await Library(name="Tesi GNN", description="", creation_date=date.today(), owner=owner).insert()
+    participation = await Participation(user=owner, library=library, date=date.today()).insert()
     article = await Article(id="http://arxiv.org/abs/1706.03762", title="Attention Is All You Need", authors=["Ashish Vaswani"], publication_date=date(2017, 6, 12)).insert()
     await AddedArticle(participation=participation, article=article).insert()
-    return research, owner
+    return library, owner
 
 
 @pytest.mark.parametrize("export_format, internal_marker", [("bibtex", "@misc{vaswani2017"), ("ris", "TY  - GEN")])
-async def test_export_ripiega_sul_formattatore_interno(monkeypatch, research_with_article, export_format, internal_marker):
-    research, owner = research_with_article
+async def test_export_ripiega_sul_formattatore_interno(monkeypatch, library_with_article, export_format, internal_marker):
+    library, owner = library_with_article
     mock_server(monkeypatch, unreachable)
 
-    response = await export_ricerca_articles(str(research.id), export_format, owner)
+    response = await export_raccolta_articles(str(library.id), export_format, owner)
     assert response.status_code == 200
     assert internal_marker in response.body.decode()
 
 
-async def test_export_usa_il_testo_di_zotero_se_risponde(monkeypatch, research_with_article):
-    research, owner = research_with_article
+async def test_export_usa_il_testo_di_zotero_se_risponde(monkeypatch, library_with_article):
+    library, owner = library_with_article
     mock_server(monkeypatch, lambda request: httpx.Response(200, text="TESTO DI ZOTERO"))
 
-    response = await export_ricerca_articles(str(research.id), "bibtex", owner)
+    response = await export_raccolta_articles(str(library.id), "bibtex", owner)
     assert response.body.decode() == "TESTO DI ZOTERO"
-    assert ricerche.export_via_translation_server is export_via_translation_server  # nessun finto export sostituito
+    assert raccolte.export_via_translation_server is export_via_translation_server  # nessun finto export sostituito

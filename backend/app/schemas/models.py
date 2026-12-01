@@ -48,11 +48,11 @@ class User(Document):
     # della sorgente, valore = la chiave inserita dall'utente, cifrata:
     # leggerle e scriverle solo con decrypted_api_keys e set_api_key (voce 130).
     api_keys: dict[str, str] = Field(default_factory=dict)
-    # Ricerche (Research) a cui l'utente ha scelto di condividere
+    # Raccolte (Library) a cui l'utente ha scelto di condividere
     # trasparentemente la propria chiave di una data sorgente con gli altri
-    # membri del team: chiave = source_id, valore = lista di id di Research.
+    # membri del team: chiave = source_id, valore = lista di id di Library.
     # Disattivata di default (liste vuote/assenti): va attivata esplicitamente
-    # ricerca per ricerca dalle impostazioni API keys. La chiave personale di
+    # raccolta per raccolta dalle impostazioni API keys. La chiave personale di
     # chi cerca ha comunque sempre priorità su una condivisa (vedi
     # resolve_api_keys in routes/ricerca.py).
     api_key_shared_with: dict[str, list[str]] = Field(default_factory=dict)
@@ -153,9 +153,9 @@ class Query(Document):
     # Una query salvata riproduce esattamente i parametri di SearchRequest
     # (schemas/search.py) / SearchRequestIn (routes/ricerca.py), così da poter
     # essere reimpostata tale e quale nel form di ricerca tramite "Usa".
-    # Condivisa da tutta la Ricerca (Research), non da una singola
+    # Condivisa da tutta la Raccolta (Library), non da una singola
     # partecipazione: chiunque vi partecipi la vede e può riusarla.
-    research: Link["Research"]
+    library: Link["Library"]
     name: str
     keyword_include: Optional[list[list[str]]] = None
     keyword_exclude: Optional[list[str]] = None
@@ -169,7 +169,7 @@ class Query(Document):
     class Settings:
         name = "queries"
 
-class Research(Document):
+class Library(Document):
     name: str
     description: str
     creation_date: date
@@ -178,13 +178,13 @@ class Research(Document):
     # Classifica delle sorgenti (nomi come in Article.source) per la scelta
     # automatica in un gruppo di duplicati, dalla più preferita: modificabile
     # a blocchi trascinabili nella tab Deduplicazione. None = non ancora
-    # impostata per questa Ricerca, si ripiega su DEFAULT_SOURCE_PRIORITY
+    # impostata per questa Raccolta, si ripiega su DEFAULT_SOURCE_PRIORITY
     # (services/utils/dedup.py) — non importato qui per evitare un import
     # circolare (dedup.py importa già Article da questo stesso modulo).
     source_priority: Optional[list[str]] = None
 
     class Settings:
-        name = "researches"
+        name = "libraries"
 
 class Invite(Document):
     sender: Link["User"]
@@ -193,7 +193,7 @@ class Invite(Document):
     # invite_token). Un utente già registrato conta come destinatario anche
     # se questa email è una delle sue additional_emails, non solo la principale.
     receiver_email: EmailStr
-    research: Link["Research"]
+    library: Link["Library"]
     state: str = Field(default="pending")  # pending | accepted | declined
     date_sent: date
 
@@ -202,11 +202,11 @@ class Invite(Document):
 
 class Participation(Document):
     user: Link["User"]
-    research: Link["Research"]
+    library: Link["Library"]
     date: date
-    # Data in cui l'utente ha lasciato la Ricerca (o ne è stato rimosso).
+    # Data in cui l'utente ha lasciato la Raccolta (o ne è stato rimosso).
     # La partecipazione non viene cancellata: gli AddedArticle che ha
-    # inserito continuano a puntarvi, così restano nella Ricerca e si sa
+    # inserito continuano a puntarvi, così restano nella Raccolta e si sa
     # ancora chi li ha aggiunti. None = partecipazione attiva.
     left_on: Optional[date] = None
 
@@ -229,8 +229,8 @@ class DuplicateGroup(Document):
     # ricerca: solo un articolo (added_article) finisce davvero tra quelli
     # salvati, gli altri restano qui come alternative — consultabili e
     # selezionabili in un secondo momento nella tab "Deduplicazione" della
-    # Ricerca, senza dover rifare la ricerca per ritrovarli.
-    research: Link["Research"]
+    # Raccolta, senza dover rifare la ricerca per ritrovarli.
+    library: Link["Library"]
     added_article: Link["AddedArticle"]
     # Id di Article (non Link): sono record già presenti nella cache globale
     # di Article (inseriti al momento dell'aggiunta di gruppo) ma senza un
@@ -242,12 +242,12 @@ class DuplicateGroup(Document):
 
 
 class SeenArticle(Document):
-    # Un articolo "visto" in una Ricerca (contatore VISTI): trovato in una
+    # Un articolo "visto" in una Raccolta (contatore VISTI): trovato in una
     # ricerca e passato alla deduplicazione, da qualunque membro. Si tengono
     # solo le chiavi di confronto (services/utils/dedup.seen_keys), non
     # l'articolo, per non gonfiare il database; le versioni dello stesso
     # articolo condividono una sola voce.
-    research: Link["Research"]
+    library: Link["Library"]
     keys: list[str] = Field(default_factory=list)
     seen_by: Link["User"]
     seen_on: date

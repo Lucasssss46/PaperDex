@@ -13,7 +13,7 @@ from pydantic import BaseModel, EmailStr
 from pymongo.errors import DuplicateKeyError
 from typing import Optional
 
-from backend.app.schemas.models import DEFAULT_PROFILE_IMG, Invite, Research, Participation, UserCreate, User
+from backend.app.schemas.models import DEFAULT_PROFILE_IMG, Invite, Library, Participation, UserCreate, User
 from backend.app.services.llm import LLM_PROVIDERS
 from backend.app.services.utils.email import (
     EmailSendError,
@@ -160,9 +160,9 @@ async def subscribe(data: UserCreate):
         raise HTTPException(status_code=400, detail="Email già in uso da un altro account")
 
     if invite is not None:
-        research = await Research.get(invite.research.ref.id)
-        if research is not None:
-            await Participation(user=new_user, research=research, date=date.today()).insert()
+        library = await Library.get(invite.library.ref.id)
+        if library is not None:
+            await Participation(user=new_user, library=library, date=date.today()).insert()
         invite.state = "accepted"
         await invite.save()
 
@@ -404,7 +404,7 @@ async def add_email(data: EmailAdd, current_user: User = Depends(get_current_use
 
 @router.get("/users/me/invites")
 async def list_my_invites(current_user: User = Depends(get_current_user)):
-    """Inviti ricevuti dall'utente, su qualunque Ricerca (non solo quella
+    """Inviti ricevuti dall'utente, su qualunque Raccolta (non solo quella
     principale: conta anche se arrivati su una delle additional_emails)."""
     all_invites = await Invite.find_all().to_list()
     mine = [
@@ -417,11 +417,11 @@ async def list_my_invites(current_user: User = Depends(get_current_user)):
     results = []
     for invite in mine:
         sender = await User.get(invite.sender.ref.id)
-        research = await Research.get(invite.research.ref.id)
+        library = await Library.get(invite.library.ref.id)
         entry = {
             "id": str(invite.id),
             "sender_name": sender.name if sender is not None else None,
-            "research_name": research.name if research is not None else None,
+            "library_name": library.name if library is not None else None,
             "state": invite.state,
             "date_sent": invite.date_sent.isoformat(),
         }
@@ -438,27 +438,27 @@ async def list_my_invites(current_user: User = Depends(get_current_user)):
     return {"invites": results}
 
 
-async def my_owned_research_ids(current_user: User) -> set[str]:
-    """Id delle Ricerche di cui l'utente è proprietario. Solo il proprietario
-    può decidere di condividere una chiave con l'intero team di una Ricerca —
+async def my_owned_library_ids(current_user: User) -> set[str]:
+    """Id delle Raccolte di cui l'utente è proprietario. Solo il proprietario
+    può decidere di condividere una chiave con l'intero team di una Raccolta —
     un semplice partecipante non ha voce in capitolo su questo, anche se ne fa
-    parte (stessa asimmetria di "invita"/"rimuovi membro"/"elimina Ricerca",
-    tutte azioni riservate al proprietario in routes/ricerche.py)."""
+    parte (stessa asimmetria di "invita"/"rimuovi membro"/"elimina Raccolta",
+    tutte azioni riservate al proprietario in routes/raccolte.py)."""
     my_id = str(current_user.id)
-    all_researches = await Research.find_all().to_list()
-    return {str(p.id) for p in all_researches if str(p.owner.ref.id) == my_id}
+    all_libraries = await Library.find_all().to_list()
+    return {str(p.id) for p in all_libraries if str(p.owner.ref.id) == my_id}
 
 
 @router.get("/users/me/api-keys")
 async def get_api_keys(current_user: User = Depends(get_current_user)):
-    my_ids = await my_owned_research_ids(current_user)
-    all_researches = await Research.find_all().to_list()
-    my_researches = [{"id": str(p.id), "name": p.name} for p in all_researches if str(p.id) in my_ids]
+    my_ids = await my_owned_library_ids(current_user)
+    all_libraries = await Library.find_all().to_list()
+    my_libraries = [{"id": str(p.id), "name": p.name} for p in all_libraries if str(p.id) in my_ids]
 
     # Non viene mai restituita la chiave salvata, solo se è impostata o meno
     # (stesso principio della password: si può sovrascrivere, non rileggere).
     return {
-        "researches": my_researches,
+        "libraries": my_libraries,
         "sources": [
             {
                 "id": source_id,
@@ -467,7 +467,7 @@ async def get_api_keys(current_user: User = Depends(get_current_user)):
                 # Senza chiave (propria o condivisa) la sorgente viene saltata.
                 "required": ADAPTER_REGISTRY[name].REQUIRES_API_KEY,
                 # Filtrato contro my_ids: se l'utente non è più proprietario
-                # di una Ricerca dopo avervi attivato la condivisione, non la
+                # di una Raccolta dopo avervi attivato la condivisione, non la
                 # mostriamo più come attiva (anche se il dato grezzo resta in
                 # DB finché non viene sovrascritto dal prossimo salvataggio).
                 "shared_with": [
@@ -497,7 +497,7 @@ async def set_api_key(source_id: str, data: ApiKeySet, current_user: User = Depe
 
 
 class ApiKeySharingSet(BaseModel):
-    research_ids: list[str]
+    library_ids: list[str]
 
 
 @router.put("/users/me/api-keys/{source_id}/sharing")
@@ -507,11 +507,11 @@ async def set_api_key_sharing(
     if source_id not in API_KEY_SOURCES:
         raise HTTPException(status_code=404, detail="Sorgente non riconosciuta")
 
-    # Solo Ricerche di cui l'utente è proprietario: non deve poter attivare la
-    # condivisione verso una Ricerca a cui partecipa soltanto, né verso una a
+    # Solo Raccolte di cui l'utente è proprietario: non deve poter attivare la
+    # condivisione verso una Raccolta a cui partecipa soltanto, né verso una a
     # cui non partecipa affatto.
-    my_ids = await my_owned_research_ids(current_user)
-    valid_ids = [pid for pid in dict.fromkeys(data.research_ids) if pid in my_ids]
+    my_ids = await my_owned_library_ids(current_user)
+    valid_ids = [pid for pid in dict.fromkeys(data.library_ids) if pid in my_ids]
 
     current_user.api_key_shared_with[source_id] = valid_ids
     await current_user.save()
