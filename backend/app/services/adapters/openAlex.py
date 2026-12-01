@@ -27,7 +27,8 @@ class OpenAlexAdapter(BaseAdapter):
     # 429 anche dopo i tentativi: con la tariffazione a consumo è quasi
     # sempre il credito giornaliero della chiave esaurito.
     EXHAUSTED_MESSAGE = RATE_LIMITED_MESSAGE
-    # Il limite è di 100 richieste al secondo (https://developers.openalex.org/api-reference/authentication);
+    # Il limite è di 30 richieste al secondo con la chiave gratuita (10 senza,
+    # 100 per tutti fino al 27/06/2026: https://help.openalex.org/api/authentication/);
     # quello che conta davvero è il budget giornaliero della chiave, che non
     # dipende dal ritmo. Mezzo secondo resta comunque prudente.
     MIN_REQUEST_INTERVAL = 0.5
