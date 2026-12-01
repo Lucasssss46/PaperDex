@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { createRicercaQuery, listRicercaQueries, recordSeen } from '../api/ricerche'
+import { createRaccoltaQuery, listRaccoltaQueries, recordSeen } from '../api/raccolte'
 import { getKeyStatus, searchArticles } from '../api/search'
 import KeywordsPanel from '../components/KeywordsPanel'
 import QueryListItem from '../components/QueryListItem'
@@ -30,7 +30,7 @@ function buildAutoQueryName({ keyword_include, author, journal }) {
   return `Query del ${new Date().toLocaleDateString('it-IT')}`
 }
 
-export default function SearchArticlesPage({ research, sessionArticles = [], onSessionAdd }) {
+export default function SearchArticlesPage({ library, sessionArticles = [], onSessionAdd }) {
   const incomingQuery = useIncomingQuery()
   const navigate = useNavigate()
 
@@ -41,7 +41,7 @@ export default function SearchArticlesPage({ research, sessionArticles = [], onS
   const [continuing, setContinuing] = useState(false)
   const [continueError, setContinueError] = useState('')
   // Risultati mostrati dall'ultimo passaggio alla deduplicazione (anche di più
-  // ricerche): al passaggio diventano "visti" (contatore VISTI della Ricerca).
+  // ricerche): al passaggio diventano "visti" (contatore VISTI della Raccolta).
   const unseenGroupsRef = useRef(new Map())
 
   // Chiudere o ricaricare la scheda perderebbe la selezione: il browser chiede conferma.
@@ -65,24 +65,24 @@ export default function SearchArticlesPage({ research, sessionArticles = [], onS
     }
     // Senza attendere: se fallisce, il contatore resta com'era e la sessione prosegue.
     if (unseenGroupsRef.current.size > 0) {
-      recordSeen(research.id, [...unseenGroupsRef.current.values()]).catch((err) => console.error('Visti non registrati:', err))
+      recordSeen(library.id, [...unseenGroupsRef.current.values()]).catch((err) => console.error('Visti non registrati:', err))
       unseenGroupsRef.current = new Map()
     }
-    navigate(`/ricerche/${research.id}/sessione/duplicati`, { state: { addedNow: added, alreadyPresent: present } })
+    navigate(`/raccolte/${library.id}/sessione/duplicati`, { state: { addedNow: added, alreadyPresent: present } })
   }
 
-  // Query salvate della Ricerca, mostrate qui (non solo nella loro pagina
+  // Query salvate della Raccolta, mostrate qui (non solo nella loro pagina
   // dedicata) per averle a portata di mano mentre si cerca — l'utente ha
   // chiesto esplicitamente "un accesso facile" da questa stessa pagina.
   const [savedQueries, setSavedQueries] = useState([])
   // Senza questo, un errore lascerebbe "Nessuna query salvata", che non è vero.
   const [savedQueriesFailed, setSavedQueriesFailed] = useState(false)
   useEffect(() => {
-    if (!research) return
-    listRicercaQueries(research.id)
+    if (!library) return
+    listRaccoltaQueries(library.id)
       .then((data) => setSavedQueries(data.queries))
       .catch(() => setSavedQueriesFailed(true))
-  }, [research])
+  }, [library])
 
   const [keywordGroups, setKeywordGroups] = useState(() =>
     incomingQuery?.keyword_include?.length ? incomingQuery.keyword_include : [[]],
@@ -119,10 +119,10 @@ export default function SearchArticlesPage({ research, sessionArticles = [], onS
   // ricerca, toglie solo l'avviso preventivo (resta quello nei risultati).
   const [keyStatus, setKeyStatus] = useState({ loggedIn: false, missingKeys: [] })
   useEffect(() => {
-    getKeyStatus(research?.id)
+    getKeyStatus(library?.id)
       .then((data) => setKeyStatus({ loggedIn: data.logged_in, missingKeys: data.missing_keys }))
       .catch(() => {})
-  }, [research])
+  }, [library])
 
   const [sourcesError, setSourcesError] = useState('')
   const [validationError, setValidationError] = useState('')
@@ -134,7 +134,7 @@ export default function SearchArticlesPage({ research, sessionArticles = [], onS
   const [searched, setSearched] = useState(false)
 
   // Vero dal momento in cui la query corrente viene salvata automaticamente
-  // (primo articolo aggiunto alla Ricerca), fino alla prossima ricerca
+  // (primo articolo aggiunto alla Raccolta), fino alla prossima ricerca
   // eseguita: evita di risalvare ad ogni articolo aggiunto dagli stessi
   // risultati. Un ref, non uno stato: non deve causare un re-render.
   const autoSavedRef = useRef(false)
@@ -209,7 +209,7 @@ export default function SearchArticlesPage({ research, sessionArticles = [], onS
         ...formValues,
         keywordInclude: cleanGroups,
         sources: sources.length < ALL_SOURCES.length ? sources : null,
-        ricercaId: research?.id,
+        raccoltaId: library?.id,
       })
       setResults(data.results)
       setCount(data.count)
@@ -240,7 +240,7 @@ export default function SearchArticlesPage({ research, sessionArticles = [], onS
   }
 
   async function maybeAutoSaveQuery() {
-    if (!research || autoSavedRef.current) return
+    if (!library || autoSavedRef.current) return
     // Segnato subito, non solo in caso di successo: un secondo articolo
     // aggiunto poco dopo non deve ritentare mentre il primo salvataggio è
     // ancora in corso, né riprovare se quello è fallito silenziosamente.
@@ -248,7 +248,7 @@ export default function SearchArticlesPage({ research, sessionArticles = [], onS
 
     const payload = currentQueryPayload()
     try {
-      const saved = await createRicercaQuery(research.id, { name: buildAutoQueryName(payload), ...payload })
+      const saved = await createRaccoltaQuery(library.id, { name: buildAutoQueryName(payload), ...payload })
       // Il pannello "Query salvate" qui sopra deve mostrarla subito, non solo
       // dopo un ricaricamento della pagina. Se questa stessa ricerca era già
       // stata salvata in precedenza, il backend restituisce quella
@@ -266,13 +266,13 @@ export default function SearchArticlesPage({ research, sessionArticles = [], onS
 
   return (
     <>
-      {!research && (
+      {!library && (
         <>
           <h2 className="head mb-4 text-xl font-semibold" style={{ color: 'var(--color-ink-1)' }}>
             Ricerca rapida
           </h2>
           <div className="mb-6 rounded-lg px-4 py-2.5 text-sm" style={{ border: '1px solid var(--color-border)', background: 'var(--color-surface)', color: 'var(--color-ink-4)' }}>
-            Sei fuori da qualsiasi Ricerca, qui puoi solo cercare gli articoli, non salvarli.
+            Sei fuori da qualsiasi Raccolta, qui puoi solo cercare gli articoli, non salvarli.
           </div>
         </>
       )}
@@ -307,7 +307,7 @@ export default function SearchArticlesPage({ research, sessionArticles = [], onS
           onDepthChange={setDepth}
           onSubmit={handleFormSubmit}
         />
-        {research && (
+        {library && (
           <aside className="card min-w-0" style={{ padding: 0, flex: '1 1 220px' }}>
             <div className="ribbon-flat">Query salvate</div>
             <div style={{ padding: '10px 12px', maxHeight: 280, overflowY: 'auto' }}>
@@ -361,7 +361,7 @@ export default function SearchArticlesPage({ research, sessionArticles = [], onS
           loading={loading}
           error={error}
           searched={searched}
-          research={research}
+          library={library}
           onArticleAdded={handleArticleAdded}
           onSelectionChange={setSelectedCount}
           ref={resultsRef}
@@ -370,12 +370,12 @@ export default function SearchArticlesPage({ research, sessionArticles = [], onS
 
       {/* Barra di sessione, in fondo come nelle altre pagine della sessione:
           compare appena c'è un articolo selezionato o già aggiunto in questa
-          visita (vedi "Inizia una nuova sessione" in ResearchLayout). Passare
-          alla deduplicazione salva prima nella Ricerca gli articoli
+          visita (vedi "Inizia una nuova sessione" in LibraryLayout). Passare
+          alla deduplicazione salva prima nella Raccolta gli articoli
           selezionati: il pulsante lo dice esplicitamente. Un solo passo avanti
           possibile (Duplicati, mai direttamente Zotero): percorso lineare
           forzato, richiesto esplicitamente dall'utente. */}
-      {research && (sessionArticles.length > 0 || selectedCount > 0) && (
+      {library && (sessionArticles.length > 0 || selectedCount > 0) && (
         <div
           className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-3"
           style={{ border: '1px solid color-mix(in srgb, var(--color-lime) 25%, transparent)', background: 'color-mix(in srgb, var(--color-lime) 8%, transparent)' }}
@@ -384,7 +384,7 @@ export default function SearchArticlesPage({ research, sessionArticles = [], onS
             {selectedCount > 0 && (
               <div className="font-medium">
                 {selectedCount} articol{selectedCount === 1 ? 'o selezionato' : 'i selezionati'}: verr
-                {selectedCount === 1 ? 'à aggiunto' : 'anno aggiunti'} alla Ricerca quando passi alla deduplicazione.
+                {selectedCount === 1 ? 'à aggiunto' : 'anno aggiunti'} alla Raccolta quando passi alla deduplicazione.
               </div>
             )}
             {sessionArticles.length > 0 && (

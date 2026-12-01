@@ -16,8 +16,8 @@ const COPY = {
 // recuperare, e non è pensato per essere raggiunto direttamente via URL
 // (da qui lo stato vuoto sotto se qualcuno ci arriva senza passare dal
 // toast, es. un link salvato o un refresh della pagina). Titolo e
-// BackLink non sono qui: li mostra già ResearchLayout (barra condivisa da
-// tutte le sotto-pagine di una Ricerca), come per Team/Query salvate.
+// BackLink non sono qui: li mostra già LibraryLayout (barra condivisa da
+// tutte le sotto-pagine di una Raccolta), come per Team/Query salvate.
 export default function MaintenanceResultsView({ kind }) {
   const location = useLocation()
   const result = location.state?.result ?? null

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
-import { enrichArticle } from '../api/ricerche'
+import { enrichArticle } from '../api/raccolte'
 import DialogLoader from '../components/DialogLoader'
 import SourceIcon from '../components/SourceIcon'
 
@@ -14,13 +14,13 @@ const FIELD_LABELS = {
 
 // Come "Arricchisci tutti" nell'Overview (voce 75), ma limitato agli articoli
 // di questa sessione e con scelta esplicita di quali (tutti di default,
-// deselezionabili singolarmente) invece di agire sempre sull'intera Ricerca.
+// deselezionabili singolarmente) invece di agire sempre sull'intera Raccolta.
 // Ultimo passo del percorso guidato forzato: si può tornare indietro a
 // Duplicati, ma selezione ed esiti restano quelli di prima (sollevati in
-// ResearchLayout come insieme degli esclusi, non stato locale) invece di
+// LibraryLayout come insieme degli esclusi, non stato locale) invece di
 // azzerarsi ad ogni rimontaggio.
 export default function SessionEnrichPage() {
-  const { researchId, sessionArticles, enrichExcluded, setEnrichExcluded, enrichResults, setEnrichResults } =
+  const { libraryId, sessionArticles, enrichExcluded, setEnrichExcluded, enrichResults, setEnrichResults } =
     useOutletContext()
   const [running, setRunning] = useState(false)
 
@@ -43,7 +43,7 @@ export default function SessionEnrichPage() {
     setRunning(true)
     for (const id of selectedIds) {
       try {
-        const { filled_fields: filledFields } = await enrichArticle(researchId, id)
+        const { filled_fields: filledFields } = await enrichArticle(libraryId, id)
         setEnrichResults((current) => ({
           ...current,
           [id]: {
@@ -68,7 +68,7 @@ export default function SessionEnrichPage() {
       {sessionArticles.length === 0 ? (
         <p className="text-sm" style={{ color: 'var(--color-ink-4)' }}>
           Nessun articolo aggiunto in questa sessione:{' '}
-          <Link to={`/ricerche/${researchId}/cerca`} className="action-link">
+          <Link to={`/raccolte/${libraryId}/cerca`} className="action-link">
             torna a Cerca
           </Link>{' '}
           per aggiungerne.
@@ -135,11 +135,11 @@ export default function SessionEnrichPage() {
       )}
 
       <div className="flex justify-between border-t pt-6" style={{ borderColor: 'var(--color-border)' }}>
-        <Link to={`/ricerche/${researchId}/sessione/duplicati`} className="ghost-btn" style={{ textDecoration: 'none' }}>
+        <Link to={`/raccolte/${libraryId}/sessione/duplicati`} className="ghost-btn" style={{ textDecoration: 'none' }}>
           ← Indietro
         </Link>
-        <Link to={`/ricerche/${researchId}/overview`} className="pill-btn" style={{ textDecoration: 'none' }}>
-          Fine — torna alla Ricerca
+        <Link to={`/raccolte/${libraryId}/overview`} className="pill-btn" style={{ textDecoration: 'none' }}>
+          Fine — torna alla Raccolta
         </Link>
       </div>
     </div>

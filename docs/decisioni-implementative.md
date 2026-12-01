@@ -2164,3 +2164,22 @@ Compare nello stesso punto dell'esito, e sparisce appena arriva l'esito o un err
 **Verifica.** Suite offline (senza `singles` e `statistics`): 133 test passati.
 
 **Stato.** Implementato. Restano senza test automatici le rotte del controllo delle versioni (`versioning.py`, che interroga anche Crossref).
+
+## 140. La Ricerca diventa Raccolta (nel codice: Research diventa Library) (2026-12-01)
+
+**Contesto.** Nei test con gli utenti la parola "Ricerca" indicava due cose: lo spazio di lavoro che raccoglie gli articoli di un team e l'atto di cercare ("Ricerca rapida", "Ricerca in corso…", la ricerca fatta nella pagina Cerca). Chi provava l'applicazione confondeva le due, per esempio leggendo "Nuova ricerca" come "fai una nuova interrogazione".
+
+**Decisione — nomi.** Lo spazio di lavoro si chiama **Raccolta** nell'interfaccia e **Library** nel codice. "Ricerca" resta solo nel senso di cercare (Ricerca rapida, `/ricerca/articoli`, profondità di ricerca, messaggi dell'orchestratore). Non cambiano: "sessione guidata" (nome ancora da decidere), "Sessione scaduta", le voci precedenti del registro, che descrivono le scelte con i nomi di allora.
+
+**Decisione — backend.**
+- Modello `Research` → `Library`, collezione `researches` → `libraries`, campo `research` → `library` in `Participation`, `Query`, `Invite`, `DuplicateGroup`, `SeenArticle`.
+- `routes/ricerche.py` → `routes/raccolte.py`, prefisso `/api/ricerche` → `/api/raccolte`; parametro e campo `ricerca_id` → `raccolta_id`; chiavi delle risposte `library_name`, `library_description`, `library_id`, `libraries`; messaggi ed email dell'invito con "Raccolta".
+- I vecchi indirizzi `/api/ricerche/...` restano validi: un middleware in `main.py` li riscrive sui nuovi (alias temporaneo, da togliere quando nessun client li usa più).
+
+**Decisione — frontend.** File e componenti rinominati (`api/raccolte.js`, `LibraryLayout`, `LibrariesPage`, `LibrarySearchPage`), pagine sotto `/raccolte/...`; i vecchi collegamenti `/ricerche/...` (anche salvati nei preferiti) reindirizzano allo stesso indirizzo sotto `/raccolte`, con la query string.
+
+**Decisione — dati.** Nuovo `backend/scripts/migrazione_library.py`, sul modello della migrazione di novembre: rinomina la collezione e i campi, riscrivendo i DBRef con il nome della nuova collezione (i Link di Beanie lo contengono). Senza argomenti mostra solo l'anteprima; con `--apply` salva prima un backup JSON in `backend/scripts/backup_migrazione/`. È idempotente. Gli id delle Raccolte non cambiano, quindi `users.api_key_shared_with` resta valido. Va eseguito **prima** di mettere online il nuovo backend, che altrimenti non vede le Raccolte esistenti.
+
+**Verifica.** Nuovo `tests/suites/migrazione/migrazione_library_test.py` (3 casi su database in memoria: l'anteprima non modifica nulla; la migrazione rinomina collezione, campi e DBRef lasciando intatte le condivisioni delle chiavi; una seconda esecuzione non cambia nulla). Suite offline: 156 test passati. eslint e build puliti. Playwright con API simulata a 1280 e 390 px, prima e dopo, sulle pagine principali (Home, accesso, elenco Raccolte, Overview, Cerca, duplicati, arricchimento, deduplicazione, Team, profilo, chiavi API, invito); `/ricerche/r1/team?x=1` porta a `/raccolte/r1/team?x=1`.
+
+**Stato.** Implementato. Migrazione non ancora eseguita su nessun database.

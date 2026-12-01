@@ -5,23 +5,23 @@ import Field, { inputClass } from '../components/Field'
 import PasswordInput from '../components/PasswordInput'
 import FormError from '../components/FormError'
 
-// Condivisione disattivata di default: attivabile ricerca per ricerca, così
+// Condivisione disattivata di default: attivabile raccolta per raccolta, così
 // gli altri membri di quel team beneficiano dei suoi limiti di frequenza più
 // alti senza che la chiave stessa sia mai loro visibile (usata solo lato
 // server, e solo per chi non ha già una propria chiave per quella sorgente).
-function ShareSection({ source, researches, onSharingUpdated }) {
+function ShareSection({ source, libraries, onSharingUpdated }) {
   const [open, setOpen] = useState(false)
   const [savingId, setSavingId] = useState(null)
   const [error, setError] = useState('')
 
-  if (researches.length === 0) return null
+  if (libraries.length === 0) return null
 
-  async function toggle(researchId) {
-    const next = source.shared_with.includes(researchId)
-      ? source.shared_with.filter((id) => id !== researchId)
-      : [...source.shared_with, researchId]
+  async function toggle(libraryId) {
+    const next = source.shared_with.includes(libraryId)
+      ? source.shared_with.filter((id) => id !== libraryId)
+      : [...source.shared_with, libraryId]
 
-    setSavingId(researchId)
+    setSavingId(libraryId)
     setError('')
     try {
       const result = await setApiKeySharing(source.id, next)
@@ -36,18 +36,18 @@ function ShareSection({ source, researches, onSharingUpdated }) {
   return (
     <div className="mt-3 border-t pt-3" style={{ borderColor: 'var(--color-border)' }}>
       <button type="button" onClick={() => setOpen((v) => !v)} className="action-link">
-        {open ? '− Nascondi condivisione' : '+ Condividi con una Ricerca'}
+        {open ? '− Nascondi condivisione' : '+ Condividi con una Raccolta'}
         {source.shared_with.length > 0 && ` (${source.shared_with.length} attiva/e)`}
       </button>
 
       {open && (
         <>
           <p className="mt-1.5 text-xs" style={{ color: 'var(--color-ink-4)' }}>
-            Le Ricerche selezionate usano questa chiave per chi, tra i loro membri, non ne ha già una propria per
+            Le Raccolte selezionate usano questa chiave per chi, tra i loro membri, non ne ha già una propria per
             questa sorgente. Il valore della chiave non viene mai mostrato agli altri membri.
           </p>
           <div className="mt-2 max-h-40 space-y-1 overflow-y-auto rounded-lg p-2" style={{ border: '1px solid var(--color-border)', background: 'var(--color-field)' }}>
-            {researches.map((r) => (
+            {libraries.map((r) => (
               <label key={r.id} className="flex items-center gap-2 rounded px-1.5 py-1 text-sm" style={{ color: 'var(--color-ink-2)' }}>
                 <input
                   type="checkbox"
@@ -67,7 +67,7 @@ function ShareSection({ source, researches, onSharingUpdated }) {
   )
 }
 
-function SourceKeyCard({ source, researches, onUpdated, onSharingUpdated }) {
+function SourceKeyCard({ source, libraries, onUpdated, onSharingUpdated }) {
   const [value, setValue] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -140,7 +140,7 @@ function SourceKeyCard({ source, researches, onUpdated, onSharingUpdated }) {
           </p>
         )}
 
-        {source.is_set && <ShareSection source={source} researches={researches} onSharingUpdated={onSharingUpdated} />}
+        {source.is_set && <ShareSection source={source} libraries={libraries} onSharingUpdated={onSharingUpdated} />}
       </div>
     </form>
   )
@@ -229,7 +229,7 @@ function LlmKeyCard({ config, onUpdated }) {
 
 export default function ApiKeysPage() {
   const [sources, setSources] = useState(null)
-  const [researches, setResearches] = useState([])
+  const [libraries, setLibraries] = useState([])
   const [llmConfig, setLlmConfigState] = useState(null)
   const [error, setError] = useState('')
 
@@ -237,7 +237,7 @@ export default function ApiKeysPage() {
     getApiKeys()
       .then((data) => {
         setSources(data.sources)
-        setResearches(data.researches)
+        setLibraries(data.libraries)
       })
       .catch((err) => setError(err.message))
     getLlmConfig().then(setLlmConfigState).catch((err) => setError(err.message))
@@ -283,7 +283,7 @@ export default function ApiKeysPage() {
       ) : (
         <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
           {sources.map((source) => (
-            <SourceKeyCard key={source.id} source={source} researches={researches} onUpdated={handleUpdated} onSharingUpdated={handleSharingUpdated} />
+            <SourceKeyCard key={source.id} source={source} libraries={libraries} onUpdated={handleUpdated} onSharingUpdated={handleSharingUpdated} />
           ))}
           <LlmKeyCard config={llmConfig} onUpdated={handleLlmUpdated} />
         </div>

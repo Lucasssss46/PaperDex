@@ -21,7 +21,7 @@ export default function MyInvitesPage() {
             Inviti ricevuti
           </h2>
           <p className="mt-2 text-sm" style={{ color: 'var(--color-ink-4)' }}>
-            Gli inviti a partecipare a una Ricerca che altri utenti ti hanno mandato.
+            Gli inviti a partecipare a una Raccolta che altri utenti ti hanno mandato.
           </p>
         </div>
         <BackLink to="/profilo" label="Profilo" />

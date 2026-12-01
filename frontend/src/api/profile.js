@@ -33,10 +33,10 @@ export function setApiKey(sourceId, apiKey) {
   return apiRequest(`/users/me/api-keys/${sourceId}`, { method: 'PUT', body: { api_key: apiKey } })
 }
 
-export function setApiKeySharing(sourceId, researchIds) {
+export function setApiKeySharing(sourceId, libraryIds) {
   return apiRequest(`/users/me/api-keys/${sourceId}/sharing`, {
     method: 'PUT',
-    body: { research_ids: researchIds },
+    body: { library_ids: libraryIds },
   })
 }
 

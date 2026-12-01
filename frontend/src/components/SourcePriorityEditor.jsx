@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getSourcePriority, setSourcePriority } from '../api/ricerche'
+import { getSourcePriority, setSourcePriority } from '../api/raccolte'
 import SourceIcon from './SourceIcon'
 
 // Loghi che da soli (senza nome accanto) risultano piccoli in questa lista.
@@ -8,25 +8,25 @@ const ENLARGED_LOGOS = new Set(['ArXiv', 'Crossref'])
 // Blocchi trascinabili (drag-and-drop HTML5 nativo, nessuna libreria: solo 5
 // elementi da riordinare, non serve altro) per la classifica delle sorgenti
 // usata nella scelta automatica di un gruppo di duplicati — priorità
-// dall'alto verso il basso. Impostazione della Ricerca, non personale:
+// dall'alto verso il basso. Impostazione della Raccolta, non personale:
 // condivisa da tutto il team, come Query salvate/Team.
-export default function SourcePriorityEditor({ researchId, isOwner }) {
+export default function SourcePriorityEditor({ libraryId, isOwner }) {
   const [sources, setSources] = useState(null)
   const [dragIndex, setDragIndex] = useState(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
-    getSourcePriority(researchId)
+    getSourcePriority(libraryId)
       .then((data) => setSources(data.sources))
       .catch((err) => setError(err.message))
-  }, [researchId])
+  }, [libraryId])
 
   async function persist(nextSources) {
     setSaving(true)
     setError('')
     try {
-      await setSourcePriority(researchId, nextSources)
+      await setSourcePriority(libraryId, nextSources)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -69,7 +69,7 @@ export default function SourcePriorityEditor({ researchId, isOwner }) {
       <p className="mt-1 text-xs" style={{ color: 'var(--color-ink-4)' }}>
         {isOwner
           ? 'Trascina per riordinare: la sorgente più in alto è quella scelta automaticamente aggiungendo un gruppo di duplicati.'
-          : "La sorgente più in alto è quella scelta automaticamente aggiungendo un gruppo di duplicati. Solo il proprietario della Ricerca può modificare l'ordine."}
+          : "La sorgente più in alto è quella scelta automaticamente aggiungendo un gruppo di duplicati. Solo il proprietario della Raccolta può modificare l'ordine."}
       </p>
       <ol className="mt-3 space-y-2">
         {sources.map((source, index) => (

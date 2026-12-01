@@ -8,11 +8,11 @@ import {
   enrichAllArticles,
   enrichArticle,
   listDuplicateGroups,
-  listRicercaArticles,
-  listRicercaCronologia,
-  listRicercaQueries,
-  removeRicercaArticle,
-} from '../api/ricerche'
+  listRaccoltaArticles,
+  listRaccoltaCronologia,
+  listRaccoltaQueries,
+  removeRaccoltaArticle,
+} from '../api/raccolte'
 import ArticleDial from '../components/ArticleDial'
 import DialogLoader from '../components/DialogLoader'
 import AuthorsYear from '../components/AuthorsYear'
@@ -27,7 +27,7 @@ import { SOURCE_COLORS } from '../constants'
 const FETCH_PAGE_SIZE = 50
 // Anteprime della card "Attività": al massimo questi pochi elementi, non
 // l'intera lista — altrimenti la card crescerebbe senza limite con una
-// Ricerca attiva da tempo. "Vedi tutti" (le freccine) porta al resto.
+// Raccolta attiva da tempo. "Vedi tutti" (le freccine) porta al resto.
 const HISTORY_PREVIEW_COUNT = 4
 const QUERIES_PREVIEW_COUNT = 4
 const DEDUP_PREVIEW_COUNT = 3
@@ -44,16 +44,16 @@ function ArrowUpRightIcon() {
   )
 }
 
-// Unico contenuto che l'intera Ricerca può avere in quantità realistica
+// Unico contenuto che l'intera Raccolta può avere in quantità realistica
 // (decine/qualche centinaio, non migliaia — stessa assunzione già fatta
 // lato backend): la ruota vuole l'intera collezione per poterci scorrere
 // in continuo, non una pagina alla volta, quindi le carica tutte qui
 // invece di esporre Precedente/Successiva come prima.
-async function fetchAllArticles(researchId) {
+async function fetchAllArticles(libraryId) {
   let page = 1
   let all = []
   for (;;) {
-    const result = await listRicercaArticles(researchId, { page, pageSize: FETCH_PAGE_SIZE })
+    const result = await listRaccoltaArticles(libraryId, { page, pageSize: FETCH_PAGE_SIZE })
     all = all.concat(result.articles)
     if (page >= result.total_pages) break
     page += 1
@@ -63,7 +63,7 @@ async function fetchAllArticles(researchId) {
 
 export default function OverviewPage() {
   const [confirm, confirmDialog] = useConfirm()
-  const { researchId, startNewSession, isOwner } = useOutletContext()
+  const { libraryId, startNewSession, isOwner } = useOutletContext()
   const navigate = useNavigate()
 
   const [articles, setArticles] = useState([])
@@ -115,7 +115,7 @@ export default function OverviewPage() {
   }
 
   function fetchArticles() {
-    return fetchAllArticles(researchId)
+    return fetchAllArticles(libraryId)
       .then((all) => {
         setArticles(all)
         setError('')
@@ -132,29 +132,29 @@ export default function OverviewPage() {
 
   useEffect(() => {
     fetchArticles()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- si ricarica solo cambiando Ricerca
-  }, [researchId])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- si ricarica solo cambiando Raccolta
+  }, [libraryId])
 
   useEffect(() => {
-    listRicercaCronologia(researchId, { page: 1, pageSize: HISTORY_PREVIEW_COUNT })
+    listRaccoltaCronologia(libraryId, { page: 1, pageSize: HISTORY_PREVIEW_COUNT })
       .then((result) => setHistory(result.entries))
       .catch((err) => setHistoryError(err.message))
       .finally(() => setHistoryLoading(false))
-  }, [researchId])
+  }, [libraryId])
 
   useEffect(() => {
-    listRicercaQueries(researchId)
+    listRaccoltaQueries(libraryId)
       .then((result) => setQueries(result.queries))
       .catch((err) => setQueriesError(err.message))
       .finally(() => setQueriesLoading(false))
-  }, [researchId])
+  }, [libraryId])
 
   useEffect(() => {
-    listDuplicateGroups(researchId)
+    listDuplicateGroups(libraryId)
       .then((result) => setDuplicateGroups(result.groups))
       .catch((err) => setDedupError(err.message))
       .finally(() => setDedupLoading(false))
-  }, [researchId])
+  }, [libraryId])
 
   function selectRow(id, rowEl) {
     const update = () => {
@@ -173,7 +173,7 @@ export default function OverviewPage() {
     setActionBusy('enrich')
     setActionMsg('')
     try {
-      const { article: updated, filled_fields } = await enrichArticle(researchId, selectedArticle.id)
+      const { article: updated, filled_fields } = await enrichArticle(libraryId, selectedArticle.id)
       setArticles((current) => current.map((a) => (a.id === updated.id ? updated : a)))
       setActionMsg(filled_fields.length > 0 ? `+ ${filled_fields.join(', ')}` : 'Nessun nuovo dato trovato')
       setActionColor(filled_fields.length > 0 ? 'var(--color-ok)' : 'var(--color-ink-5)')
@@ -190,7 +190,7 @@ export default function OverviewPage() {
     setActionBusy('update')
     setActionMsg('')
     try {
-      const result = await checkArticleVersion(researchId, selectedArticle.id)
+      const result = await checkArticleVersion(libraryId, selectedArticle.id)
       if (!result.found) {
         setActionMsg('Nessuna novità')
         setActionColor('var(--color-ink-5)')
@@ -200,7 +200,7 @@ export default function OverviewPage() {
       } else {
         setActionMsg(`${result.message} — in Deduplicazione`)
         setActionColor('var(--color-warn)')
-        listDuplicateGroups(researchId)
+        listDuplicateGroups(libraryId)
           .then((r) => setDuplicateGroups(r.groups))
           .catch(() => {})
       }
@@ -215,13 +215,13 @@ export default function OverviewPage() {
   async function handleRemoveSelected() {
     if (!selectedArticle || !isOwner) return
     const ok = await confirm({
-      title: "Rimuovere l'articolo dalla Ricerca?",
+      title: "Rimuovere l'articolo dalla Raccolta?",
       message: `"${selectedArticle.title}" sparirà dagli articoli salvati per tutto il team.`,
       confirmLabel: 'Rimuovi',
     })
     if (!ok) return
     try {
-      await removeRicercaArticle(researchId, selectedArticle.id)
+      await removeRaccoltaArticle(libraryId, selectedArticle.id)
       setArticles((current) => current.filter((a) => a.id !== selectedArticle.id))
       setCheckedIds((current) => {
         const next = new Set(current)
@@ -239,7 +239,7 @@ export default function OverviewPage() {
     setMenuOpen(false)
     setEnrichingAll(true)
     try {
-      const result = await enrichAllArticles(researchId, [...checkedIds])
+      const result = await enrichAllArticles(libraryId, [...checkedIds])
       const updatedById = new Map(result.enriched.map((e) => [e.article.id, e.article]))
       setArticles((current) => current.map((a) => updatedById.get(a.id) ?? a))
       const parts = [{ text: `${result.enriched.length} di ${result.total} completati`, color: 'var(--color-ok)' }]
@@ -264,11 +264,11 @@ export default function OverviewPage() {
     setMenuOpen(false)
     setUpdatingAll(true)
     try {
-      const result = await checkAllArticlesVersion(researchId, [...checkedIds])
+      const result = await checkAllArticlesVersion(libraryId, [...checkedIds])
       const updatedById = new Map(result.revised.map((r) => [r.article.id, r.article]))
       setArticles((current) => current.map((a) => updatedById.get(a.id) ?? a))
       if (result.new_sources.length > 0) {
-        listDuplicateGroups(researchId)
+        listDuplicateGroups(libraryId)
           .then((r) => setDuplicateGroups(r.groups))
           .catch(() => {})
       }
@@ -303,8 +303,8 @@ export default function OverviewPage() {
   return (
     <div style={{ paddingBottom: 40 }}>
       {confirmDialog}
-      {/* Niente titolo "{nome Ricerca}" (né "Salvati"/team) qui: li mostra
-          già ResearchLayout, accanto al nome della Ricerca — ripeterli qui
+      {/* Niente titolo "{nome Raccolta}" (né "Salvati"/team) qui: li mostra
+          già LibraryLayout, accanto al nome della Raccolta — ripeterli qui
           duplicherebbe lo stesso contenuto. Questa riga ha solo le azioni:
           "Nuova sessione" a sinistra, "Manutenzione"/"Esporta" a destra,
           sulla stessa riga. */}
@@ -344,7 +344,7 @@ export default function OverviewPage() {
               </div>
             )}
           </div>
-          <ExportMenu researchId={researchId} onReady={handleExportReady} />
+          <ExportMenu libraryId={libraryId} onReady={handleExportReady} />
         </div>
       </div>
 
@@ -415,7 +415,7 @@ export default function OverviewPage() {
                   type="button"
                   className="action-link"
                   onClick={() =>
-                    navigate(`/ricerche/${researchId}/manutenzione/${toast.kind === 'enrich' ? 'arricchisci-tutti' : 'aggiorna-tutti'}`, {
+                    navigate(`/raccolte/${libraryId}/manutenzione/${toast.kind === 'enrich' ? 'arricchisci-tutti' : 'aggiorna-tutti'}`, {
                       state: { result: { parts: toast.parts, detailRows: toast.detailRows } },
                     })
                   }
@@ -548,7 +548,7 @@ export default function OverviewPage() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => navigate(`/ricerche/${researchId}/deduplicazione`)}
+                    onClick={() => navigate(`/raccolte/${libraryId}/deduplicazione`)}
                     title="Vai a Deduplicazione"
                     style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--color-ink-3)', display: 'flex' }}
                   >
@@ -556,7 +556,7 @@ export default function OverviewPage() {
                   </button>
                 </div>
                 <div style={{ fontSize: 11.5, color: 'var(--color-ink-4)', marginTop: 2 }}>
-                  su tutta la Ricerca, non solo gli articoli appena aggiunti
+                  su tutta la Raccolta, non solo gli articoli appena aggiunti
                 </div>
 
                 {/* Anteprima: i primi gruppi, titolo + numero di versioni (non le icone delle
@@ -566,7 +566,7 @@ export default function OverviewPage() {
                     <li key={group.id}>
                       <button
                         type="button"
-                        onClick={() => navigate(`/ricerche/${researchId}/deduplicazione`)}
+                        onClick={() => navigate(`/raccolte/${libraryId}/deduplicazione`)}
                         title={group.chosen.title}
                         style={{
                           display: 'flex',
@@ -616,7 +616,7 @@ export default function OverviewPage() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => navigate(`/ricerche/${researchId}/query-salvate`)}
+                  onClick={() => navigate(`/raccolte/${libraryId}/query-salvate`)}
                   title="Vedi elenco completo"
                   style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--color-ink-3)', display: 'flex' }}
                 >
@@ -650,7 +650,7 @@ export default function OverviewPage() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => navigate(`/ricerche/${researchId}/cronologia`)}
+                  onClick={() => navigate(`/raccolte/${libraryId}/cronologia`)}
                   title="Vedi cronologia completa"
                   style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--color-ink-3)', display: 'flex' }}
                 >
@@ -681,7 +681,7 @@ export default function OverviewPage() {
         </div>
       </div>
 
-      {/* Team ha qui solo lo stack di avatar accanto al nome della Ricerca
+      {/* Team ha qui solo lo stack di avatar accanto al nome della Raccolta
           (cliccabile verso /team) — niente più un'anteprima dei membri
           ripetuta anche qui sotto. "Statistiche" rimossa: era solo un
           placeholder "In arrivo.", nessun contenuto reale dietro. */}

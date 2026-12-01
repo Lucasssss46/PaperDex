@@ -48,7 +48,7 @@ export default function AppLayout({ onLogout }) {
           {/* A schermi stretti sparisce prima il wordmark testuale, poi (più
               stretti ancora, dentro ProfileMenu) il nome dell'account: resta
               sempre almeno il sigillo, mai testo tagliato a metà. */}
-          <Link to="/ricerche" className="flex shrink-0 items-center gap-2">
+          <Link to="/raccolte" className="flex shrink-0 items-center gap-2">
             <Logo size={28} />
             <Wordmark size={19} className="hidden sm:inline" />
           </Link>
@@ -56,9 +56,9 @@ export default function AppLayout({ onLogout }) {
           {/* Da qui in poi, ogni nuova pagina di navigazione globale va indicizzata qui. */}
           <nav className="flex items-center gap-2">
             {/* Su telefono restano le icone: le etichette mandavano a capo l'header. */}
-            <NavLink to="/ricerche" className={navLinkClass} aria-label="Ricerche">
+            <NavLink to="/raccolte" className={navLinkClass} aria-label="Raccolte">
               <FolderIcon />
-              <span className="hidden sm:inline">Ricerche</span>
+              <span className="hidden sm:inline">Raccolte</span>
             </NavLink>
             <NavLink to="/ricerca/articoli" className={navLinkClass} aria-label="Ricerca rapida">
               <SearchIcon />

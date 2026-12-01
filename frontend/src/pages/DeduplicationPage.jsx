@@ -1,20 +1,20 @@
 import { useEffect, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import { listDuplicateGroups, listRicercaTeam } from '../api/ricerche'
+import { listDuplicateGroups, listRaccoltaTeam } from '../api/raccolte'
 import DuplicateGroupReview from '../components/DuplicateGroupReview'
 import SourcePriorityEditor from '../components/SourcePriorityEditor'
 
 export default function DeduplicationPage() {
-  const { researchId } = useOutletContext()
+  const { libraryId } = useOutletContext()
   const [groups, setGroups] = useState(null)
   const [error, setError] = useState('')
   const [isOwner, setIsOwner] = useState(false)
 
   useEffect(() => {
-    listDuplicateGroups(researchId)
+    listDuplicateGroups(libraryId)
       .then((data) => setGroups(data.groups))
       .catch((err) => setError(err.message))
-  }, [researchId])
+  }, [libraryId])
 
   // Solo per sapere se mostrare la classifica delle sorgenti come
   // modificabile: un fallimento qui non deve rompere il resto della pagina,
@@ -23,7 +23,7 @@ export default function DeduplicationPage() {
   const [roleFailed, setRoleFailed] = useState(false)
 
   function fetchRole(isRetry) {
-    listRicercaTeam(researchId)
+    listRaccoltaTeam(libraryId)
       .then((data) => {
         setIsOwner(data.is_owner)
         setRoleFailed(false)
@@ -36,8 +36,8 @@ export default function DeduplicationPage() {
 
   useEffect(() => {
     fetchRole(false)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- si ricarica solo cambiando Ricerca
-  }, [researchId])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- si ricarica solo cambiando Raccolta
+  }, [libraryId])
 
   function handleUpdated(groupId, newChosenId) {
     setGroups((current) =>
@@ -68,12 +68,12 @@ export default function DeduplicationPage() {
           </p>
         ) : (
           groups.map((group) => (
-            <DuplicateGroupReview key={group.id} researchId={researchId} group={group} onUpdated={handleUpdated} />
+            <DuplicateGroupReview key={group.id} libraryId={libraryId} group={group} onUpdated={handleUpdated} />
           ))
         )}
       </div>
 
-      {/* Impostazione della Ricerca in una sidebar a destra, non in cima alla
+      {/* Impostazione della Raccolta in una sidebar a destra, non in cima alla
           pagina: visibile a prescindere dal fatto che ci siano già gruppi da
           rivedere (si può scegliere l'ordine anche prima di aggiungere il
           primo gruppo), ma senza spingere in basso i gruppi già presenti.
@@ -96,7 +96,7 @@ export default function DeduplicationPage() {
             </button>
           </div>
         )}
-        <SourcePriorityEditor researchId={researchId} isOwner={isOwner} />
+        <SourcePriorityEditor libraryId={libraryId} isOwner={isOwner} />
       </aside>
     </div>
   )

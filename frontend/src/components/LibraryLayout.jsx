@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { getRicerca, getSeenCount, listRicercaArticles, listRicercaTeam } from '../api/ricerche'
+import { getRaccolta, getSeenCount, listRaccoltaArticles, listRaccoltaTeam } from '../api/raccolte'
 import BackLink from './BackLink'
 import SessionStepper from './SessionStepper'
 import { LoadError } from './LoadState'
@@ -17,14 +17,14 @@ function initials(name) {
     .join('')
 }
 
-// Ogni Ricerca ha le proprie query salvate e il proprio team: queste due
+// Ogni Raccolta ha le proprie query salvate e il proprio team: queste due
 // pagine, come la ricerca vera e propria, sono raggiungibili solo dall'interno
 // dell'Overview (anteprima + "Vedi tutti"), non più da una barra di tab qui.
 
-// L'Overview è la pagina "principale" della Ricerca (nessun suffisso, resta
+// L'Overview è la pagina "principale" della Raccolta (nessun suffisso, resta
 // il bottone "+ Inizia una nuova sessione"); le altre sono pagine secondarie:
 // niente bottone (su "Cerca" linkerebbe alla pagina stessa), solo il nome
-// della pagina accanto a quello della Ricerca.
+// della pagina accanto a quello della Raccolta.
 const PAGE_NAMES = {
   cerca: 'Cerca',
   'query-salvate': 'Query salvate',
@@ -37,7 +37,7 @@ const PAGE_NAMES = {
   'aggiorna-tutti': 'Dettagli aggiornamento',
 }
 
-export default function ResearchLayout() {
+export default function LibraryLayout() {
   const { id } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
@@ -50,7 +50,7 @@ export default function ResearchLayout() {
   // stessa, perché deve sopravvivere alla navigazione avanti e indietro tra
   // Cerca/Duplicati/Arricchisci (percorso lineare forzato, vedi PAGE_NAMES
   // sotto) — tutte sotto questo stesso layout, che non si smonta finché si
-  // resta dentro questa Ricerca.
+  // resta dentro questa Raccolta.
   const [sessionArticles, setSessionArticles] = useState([])
 
   // Selezione e risultati dell'arricchimento Zotero della sessione: vivono
@@ -69,7 +69,7 @@ export default function ResearchLayout() {
   const [enrichResults, setEnrichResults] = useState({})
 
   // Team e conteggio articoli: vivono qui (non in OverviewPage) perché
-  // "SALVATI" e lo stack di avatar vanno accanto al nome della Ricerca,
+  // "SALVATI" e lo stack di avatar vanno accanto al nome della Raccolta,
   // che questo layout mostra — non sulla pagina sotto. `isOwner` resta
   // comunque utile anche alle sotto-pagine (es. il permesso di "Rimuovi"
   // in Overview), quindi passato giù via contesto a prescindere.
@@ -90,11 +90,11 @@ export default function ResearchLayout() {
     setSessionArticles([])
     setEnrichExcluded(new Set())
     setEnrichResults({})
-    navigate(`/ricerche/${id}/cerca`)
+    navigate(`/raccolte/${id}/cerca`)
   }
 
   function fetchName() {
-    return getRicerca(id)
+    return getRaccolta(id)
       .then((data) => {
         setName(data.name)
         setError('')
@@ -104,7 +104,7 @@ export default function ResearchLayout() {
 
   useEffect(() => {
     fetchName()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- si ricarica solo cambiando Ricerca
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- si ricarica solo cambiando Raccolta
   }, [id])
 
   // Senza il team non si sa se l'utente è il proprietario, e le sue azioni
@@ -113,7 +113,7 @@ export default function ResearchLayout() {
   const [teamFailed, setTeamFailed] = useState(false)
 
   function fetchTeam(isRetry) {
-    listRicercaTeam(id)
+    listRaccoltaTeam(id)
       .then((result) => {
         setTeam(result.members)
         setIsOwner(result.is_owner)
@@ -133,7 +133,7 @@ export default function ResearchLayout() {
     const segment = location.pathname.split('/').pop()
     if (PAGE_NAMES[segment]) return
     fetchTeam(false)
-    listRicercaArticles(id, { page: 1, pageSize: 1 })
+    listRaccoltaArticles(id, { page: 1, pageSize: 1 })
       .then((result) => setArticlesCount(result.count))
       // Numero sconosciuto, non zero: "SALVATI 0" farebbe credere che non ci sia nulla.
       .catch(() => setArticlesCount(null))
@@ -146,7 +146,7 @@ export default function ResearchLayout() {
   if (error) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-8">
-        <LoadError what="questa Ricerca" message={error} onRetry={fetchName} />
+        <LoadError what="questa Raccolta" message={error} onRetry={fetchName} />
       </div>
     )
   }
@@ -169,13 +169,13 @@ export default function ResearchLayout() {
     <div className="mx-auto max-w-6xl py-8 sm:px-4">
       <div className="mb-6 flex items-start justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3.5">
-          <Link to={`/ricerche/${id}/overview`} className={`head ${pageName ? 'text-xl' : 'text-4xl ml-4'} font-semibold hover:underline`} style={{ color: 'var(--color-ink-1)' }}>
+          <Link to={`/raccolte/${id}/overview`} className={`head ${pageName ? 'text-xl' : 'text-4xl ml-4'} font-semibold hover:underline`} style={{ color: 'var(--color-ink-1)' }}>
             {name ?? 'Caricamento…'}
           </Link>
           {pageName && <span className="head text-xl font-semibold" style={{ color: 'var(--color-ink-5)' }}>- {pageName}</span>}
 
           {/* "Salvati" + team: solo sull'Overview (vedi l'effetto sopra),
-              accanto al nome della Ricerca invece che su una riga propria
+              accanto al nome della Raccolta invece che su una riga propria
               più in basso. */}
           {!pageName && (
             <div
@@ -193,13 +193,13 @@ export default function ResearchLayout() {
               }}
             >
               {/* Come nel Pokédex: pallino pieno = catturati (salvati), vuoto = visti. */}
-              <span style={{ display: 'flex', alignItems: 'center', gap: 6 }} title="Articoli salvati in questa Ricerca">
+              <span style={{ display: 'flex', alignItems: 'center', gap: 6 }} title="Articoli salvati in questa Raccolta">
                 <span className="dot-caught" style={COUNTER_DOT} aria-hidden="true" />
                 SALVATI <strong style={{ color: 'var(--color-lime)', fontSize: 13 }}>{articlesCount ?? '—'}</strong>
               </span>
               <span
                 style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-                title="Articoli trovati nelle ricerche di questa Ricerca e passati alla deduplicazione"
+                title="Articoli trovati nelle ricerche di questa Raccolta e passati alla deduplicazione"
               >
                 <span className="dot-seen" style={COUNTER_DOT} aria-hidden="true" />
                 VISTI <strong style={{ color: 'var(--color-ink-1)', fontSize: 13 }}>{seenCount ?? '—'}</strong>
@@ -209,7 +209,7 @@ export default function ResearchLayout() {
           {!pageName && team.length > 0 && (
             <button
               type="button"
-              onClick={() => navigate(`/ricerche/${id}/team`)}
+              onClick={() => navigate(`/raccolte/${id}/team`)}
               style={{ display: 'flex', alignItems: 'center', background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
               title={`Team: ${team.map((m) => m.name).join(', ')} — vai alla pagina Team`}
             >
@@ -228,22 +228,22 @@ export default function ResearchLayout() {
         </div>
 
         {/* Sulle sotto-pagine (Cronologia, Deduplicazione, Team, Query
-            salvate) risale all'Overview di questa Ricerca; sull'Overview
-            stessa risale all'elenco delle Ricerche — un salto diretto, senza
-            passare dal pulsante "Ricerche" della barra di navigazione o dal
+            salvate) risale all'Overview di questa Raccolta; sull'Overview
+            stessa risale all'elenco delle Raccolte — un salto diretto, senza
+            passare dal pulsante "Raccolte" della barra di navigazione o dal
             tasto indietro del browser. Assente durante il percorso guidato
             forzato (sopra): lì si risale solo con "Indietro"/"Fine" dentro
             la pagina stessa. */}
         {name !== null &&
           !inForcedSessionFlow &&
           (pageName ? (
-            <BackLink to={`/ricerche/${id}/overview`} label="Overview" />
+            <BackLink to={`/raccolte/${id}/overview`} label="Overview" />
           ) : (
-            <BackLink to="/ricerche" label="Ricerche" />
+            <BackLink to="/raccolte" label="Raccolte" />
           ))}
       </div>
 
-      {name !== null && <SessionStepper researchId={id} currentSegment={currentSegment} />}
+      {name !== null && <SessionStepper libraryId={id} currentSegment={currentSegment} />}
 
       {teamFailed && !pageName && (
         <div role="status" className="notice-warn mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -264,8 +264,8 @@ export default function ResearchLayout() {
       {name !== null && (
         <Outlet
           context={{
-            researchId: id,
-            researchName: name,
+            libraryId: id,
+            libraryName: name,
             isOwner,
             sessionArticles,
             addToSession,

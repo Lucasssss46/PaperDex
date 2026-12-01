@@ -17,7 +17,7 @@ export default function ReceivedInviteItem({ invite }) {
     <li className="row">
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium" style={{ color: 'var(--color-ink-1)' }}>
-          {invite.research_name}
+          {invite.library_name}
         </p>
         <p className="truncate text-xs" style={{ color: 'var(--color-ink-4)' }}>
           da {invite.sender_name}

@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useOutletContext } from 'react-router-dom'
-import { inviteToRicerca, leaveRicerca, listRicercaInvites, listRicercaTeam, removeRicercaTeamMember } from '../api/ricerche'
+import { inviteToRaccolta, leaveRaccolta, listRaccoltaInvites, listRaccoltaTeam, removeRaccoltaTeamMember } from '../api/raccolte'
 import { inputClass } from '../components/Field'
 import TeamMemberItem from '../components/TeamMemberItem'
 import { useConfirm } from '../components/useConfirm'
 import FormError from '../components/FormError'
 
-function InviteForm({ researchId, onInvited }) {
+function InviteForm({ libraryId, onInvited }) {
   const [email, setEmail] = useState('')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
@@ -20,7 +20,7 @@ function InviteForm({ researchId, onInvited }) {
     setError('')
     setSent(false)
     try {
-      await inviteToRicerca(researchId, email.trim())
+      await inviteToRaccolta(libraryId, email.trim())
       setEmail('')
       setSent(true)
       onInvited()
@@ -54,14 +54,14 @@ function InviteForm({ researchId, onInvited }) {
   )
 }
 
-function LeaveSection({ researchId, onLeft }) {
+function LeaveSection({ libraryId, onLeft }) {
   const [confirm, confirmDialog] = useConfirm()
   const [leaving, setLeaving] = useState(false)
   const [error, setError] = useState('')
 
   async function handleLeave() {
     const ok = await confirm({
-      title: 'Abbandonare questa Ricerca?',
+      title: 'Abbandonare questa Raccolta?',
       message: 'Gli articoli che hai aggiunto restano al team. Per rientrare servirà un nuovo invito.',
       confirmLabel: 'Abbandona',
     })
@@ -69,7 +69,7 @@ function LeaveSection({ researchId, onLeft }) {
     setLeaving(true)
     setError('')
     try {
-      await leaveRicerca(researchId)
+      await leaveRaccolta(libraryId)
       onLeft()
     } catch (err) {
       setError(err.message)
@@ -81,14 +81,14 @@ function LeaveSection({ researchId, onLeft }) {
     <div className="mb-6 rounded-2xl p-5" style={{ border: '1px solid color-mix(in srgb, var(--color-err-base) 30%, transparent)', background: 'color-mix(in srgb, var(--color-err-base) 6%, transparent)' }}>
       {confirmDialog}
       <h3 className="text-sm font-semibold" style={{ color: 'var(--color-err)' }}>
-        Abbandona la Ricerca
+        Abbandona la Raccolta
       </h3>
       <p className="mt-1 text-xs" style={{ color: 'color-mix(in srgb, var(--color-err) 80%, transparent)' }}>
-        Perderai l'accesso a questa Ricerca. Gli articoli e le query che hai contribuito a salvare restano condivisi con
+        Perderai l'accesso a questa Raccolta. Gli articoli e le query che hai contribuito a salvare restano condivisi con
         il resto del team.
       </p>
       <button type="button" onClick={handleLeave} disabled={leaving} className="ghost-btn mt-3" style={{ color: 'var(--color-err)', borderColor: 'color-mix(in srgb, var(--color-err-base) 40%, transparent)' }}>
-        {leaving ? 'Uscita in corso…' : 'Lascia la Ricerca'}
+        {leaving ? 'Uscita in corso…' : 'Lascia la Raccolta'}
       </button>
       <FormError message={error} className="mt-2 text-xs" style={{ color: 'var(--color-err)' }} />
     </div>
@@ -107,17 +107,17 @@ function inviteStatusLabel(state) {
   return 'In attesa'
 }
 
-function SentInvites({ researchId, refreshKey }) {
+function SentInvites({ libraryId, refreshKey }) {
   const [invites, setInvites] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
   useEffect(() => {
-    listRicercaInvites(researchId)
+    listRaccoltaInvites(libraryId)
       .then((data) => setInvites(data.invites))
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false))
-  }, [researchId, refreshKey])
+  }, [libraryId, refreshKey])
 
   return (
     <section className="card" style={{ padding: 0 }}>
@@ -154,7 +154,7 @@ function SentInvites({ researchId, refreshKey }) {
 
 export default function TeamPage() {
   const [confirm, confirmDialog] = useConfirm()
-  const { researchId } = useOutletContext()
+  const { libraryId } = useOutletContext()
   const navigate = useNavigate()
   const [members, setMembers] = useState([])
   const [isOwner, setIsOwner] = useState(false)
@@ -163,14 +163,14 @@ export default function TeamPage() {
   const [invitesRefreshKey, setInvitesRefreshKey] = useState(0)
 
   useEffect(() => {
-    listRicercaTeam(researchId)
+    listRaccoltaTeam(libraryId)
       .then((data) => {
         setMembers(data.members)
         setIsOwner(data.is_owner)
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false))
-  }, [researchId])
+  }, [libraryId])
 
   if (loading) {
     return (
@@ -193,12 +193,12 @@ export default function TeamPage() {
     const who = member?.name || member?.email || 'questo membro'
     const ok = await confirm({
       title: `Rimuovere ${who} dal team?`,
-      message: 'Gli articoli che ha aggiunto restano nella Ricerca. Per rientrare servirà un nuovo invito.',
+      message: 'Gli articoli che ha aggiunto restano nella Raccolta. Per rientrare servirà un nuovo invito.',
       confirmLabel: 'Rimuovi',
     })
     if (!ok) return
     try {
-      await removeRicercaTeamMember(researchId, userId)
+      await removeRaccoltaTeamMember(libraryId, userId)
       setMembers((current) => current.filter((m) => m.id !== userId))
     } catch (err) {
       setError(err.message)
@@ -210,9 +210,9 @@ export default function TeamPage() {
       {confirmDialog}
       <div className="min-w-0">
         {isOwner ? (
-          <InviteForm researchId={researchId} onInvited={() => setInvitesRefreshKey((k) => k + 1)} />
+          <InviteForm libraryId={libraryId} onInvited={() => setInvitesRefreshKey((k) => k + 1)} />
         ) : (
-          <LeaveSection researchId={researchId} onLeft={() => navigate('/ricerche', { replace: true })} />
+          <LeaveSection libraryId={libraryId} onLeft={() => navigate('/raccolte', { replace: true })} />
         )}
         <ul>
           {members.map((member) => (
@@ -223,7 +223,7 @@ export default function TeamPage() {
 
       {isOwner && (
         <div className="min-w-0">
-          <SentInvites researchId={researchId} refreshKey={invitesRefreshKey} />
+          <SentInvites libraryId={libraryId} refreshKey={invitesRefreshKey} />
         </div>
       )}
     </div>

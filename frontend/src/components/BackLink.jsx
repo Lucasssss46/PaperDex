@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 
 // Freccia "Torna a X" per risalire di un livello nella gerarchia della pagina
-// (es. da una sotto-pagina di una Ricerca alla sua Overview, o da una
+// (es. da una sotto-pagina di una Raccolta alla sua Overview, o da una
 // sotto-pagina del Profilo al Profilo stesso): una destinazione fissa e
 // prevedibile, non la cronologia del browser (che dipende da come ci si è
 // arrivati, non da dove "si dovrebbe" tornare).

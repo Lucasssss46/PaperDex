@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 // ExpandedArticleCard (focus, Esc e blocco dello scroll gestiti dal browser).
 // "Annulla" ha il focus all'apertura: Invio per sbaglio non cancella nulla.
 // `requireText`: testo da riscrivere per abilitare la conferma (per le
-// cancellazioni più gravi, come un'intera Ricerca).
+// cancellazioni più gravi, come un'intera Raccolta).
 export default function ConfirmDialog({ request, onDone }) {
   const dialogRef = useRef(null)
   const [typed, setTyped] = useState('')

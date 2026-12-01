@@ -1,26 +1,26 @@
 import { useEffect, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import { listRicercaCronologia } from '../api/ricerche'
+import { listRaccoltaCronologia } from '../api/raccolte'
 import HistoryEntryItem from '../components/HistoryEntryItem'
 
 const PAGE_SIZE = 20
 
 export default function HistoryPage() {
-  const { researchId } = useOutletContext()
+  const { libraryId } = useOutletContext()
   const [page, setPage] = useState(1)
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
   useEffect(() => {
-    listRicercaCronologia(researchId, { page, pageSize: PAGE_SIZE })
+    listRaccoltaCronologia(libraryId, { page, pageSize: PAGE_SIZE })
       .then((result) => {
         setData(result)
         setError('')
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false))
-  }, [researchId, page])
+  }, [libraryId, page])
 
   function goToPage(newPage) {
     setLoading(true)

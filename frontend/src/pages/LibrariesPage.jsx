@@ -1,26 +1,26 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { createRicerca, deleteRicerca, listRicerche } from '../api/ricerche'
+import { createRaccolta, deleteRaccolta, listRaccolte } from '../api/raccolte'
 import { useConfirm } from '../components/useConfirm'
 import { LoadError, LoadingNote } from '../components/LoadState'
 import { inputClass } from '../components/Field'
 import FormError from '../components/FormError'
 
-function ResearchItem({ research, onDelete }) {
+function LibraryItem({ library, onDelete }) {
   return (
     <li className="row">
-      <Link to={`/ricerche/${research.id}/overview`} className="min-w-0 flex-1" style={{ textDecoration: 'none' }}>
+      <Link to={`/raccolte/${library.id}/overview`} className="min-w-0 flex-1" style={{ textDecoration: 'none' }}>
         <p className="truncate text-sm font-medium" style={{ color: 'var(--color-ink-1)' }}>
-          {research.name}
+          {library.name}
         </p>
-        {research.description && (
+        {library.description && (
           <p className="truncate text-xs" style={{ color: 'var(--color-ink-4)' }}>
-            {research.description}
+            {library.description}
           </p>
         )}
       </Link>
       {onDelete && (
-        <button type="button" onClick={() => onDelete(research)} className="action-link danger shrink-0">
+        <button type="button" onClick={() => onDelete(library)} className="action-link danger shrink-0">
           Elimina
         </button>
       )}
@@ -28,7 +28,7 @@ function ResearchItem({ research, onDelete }) {
   )
 }
 
-function ResearchColumn({ title, items, emptyText, onDelete, muted }) {
+function LibraryColumn({ title, items, emptyText, onDelete, muted }) {
   return (
     <section className="card" style={{ padding: 0 }}>
       <div className={`ribbon-flat ${muted ? 'muted' : ''}`}>{title}</div>
@@ -39,8 +39,8 @@ function ResearchColumn({ title, items, emptyText, onDelete, muted }) {
           </p>
         ) : (
           <ul>
-            {items.map((research) => (
-              <ResearchItem key={research.id} research={research} onDelete={onDelete} />
+            {items.map((library) => (
+              <LibraryItem key={library.id} library={library} onDelete={onDelete} />
             ))}
           </ul>
         )}
@@ -49,7 +49,7 @@ function ResearchColumn({ title, items, emptyText, onDelete, muted }) {
   )
 }
 
-export default function ResearchesPage() {
+export default function LibrariesPage() {
   const [confirm, confirmDialog] = useConfirm()
   const [mine, setMine] = useState([])
   const [participating, setParticipating] = useState([])
@@ -61,12 +61,12 @@ export default function ResearchesPage() {
   const [creating, setCreating] = useState(false)
   const [formError, setFormError] = useState('')
 
-  // Un errore di caricamento non deve sembrare "nessuna Ricerca": senza dati
+  // Un errore di caricamento non deve sembrare "nessuna Raccolta": senza dati
   // validi si mostra l'errore con "Riprova", mai le colonne vuote.
   const [loadFailed, setLoadFailed] = useState(false)
 
-  function fetchRicerche() {
-    return listRicerche()
+  function fetchRaccolte() {
+    return listRaccolte()
       .then((data) => {
         setMine(data.mine)
         setParticipating(data.participating)
@@ -83,11 +83,11 @@ export default function ResearchesPage() {
     setLoading(true)
     setLoadFailed(false)
     setError('')
-    return fetchRicerche()
+    return fetchRaccolte()
   }
 
   useEffect(() => {
-    fetchRicerche()
+    fetchRaccolte()
   }, [])
 
   async function handleCreate(event) {
@@ -100,7 +100,7 @@ export default function ResearchesPage() {
     setFormError('')
     setCreating(true)
     try {
-      await createRicerca(name.trim(), description.trim())
+      await createRaccolta(name.trim(), description.trim())
       setName('')
       setDescription('')
       await load()
@@ -111,18 +111,18 @@ export default function ResearchesPage() {
     }
   }
 
-  async function handleDelete(research) {
+  async function handleDelete(library) {
     // Irreversibile: cancella anche articoli, query, team, inviti e duplicati (voce 126).
     const ok = await confirm({
-      title: `Eliminare la Ricerca "${research.name}"?`,
+      title: `Eliminare la Raccolta "${library.name}"?`,
       message:
         'Verranno cancellati, per tutto il team, gli articoli salvati, le query, la cronologia, gli inviti e i gruppi di duplicati.\n\nNon si può annullare.',
       confirmLabel: 'Elimina definitivamente',
-      requireText: research.name,
+      requireText: library.name,
     })
     if (!ok) return
     try {
-      await deleteRicerca(research.id)
+      await deleteRaccolta(library.id)
       await load()
     } catch (err) {
       setError(err.message)
@@ -133,7 +133,7 @@ export default function ResearchesPage() {
     <div className="mx-auto max-w-5xl px-4 py-8">
       {confirmDialog}
       <h2 className="head text-xl font-semibold" style={{ color: 'var(--color-ink-1)' }}>
-        Ricerche
+        Raccolte
       </h2>
 
       <form onSubmit={handleCreate} className="mt-4 flex flex-wrap items-end gap-3 border-b pb-4" style={{ borderColor: 'var(--color-border)' }}>
@@ -147,10 +147,10 @@ export default function ResearchesPage() {
           <span className="mb-1 block text-sm font-medium" style={{ color: 'var(--color-ink-2)' }}>
             Descrizione (opzionale)
           </span>
-          <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="di cosa parla questa ricerca…" className={inputClass} />
+          <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="di cosa parla questa raccolta…" className={inputClass} />
         </label>
         <button type="submit" disabled={creating} className="pill-btn">
-          {creating ? 'Creazione…' : '+ Nuova ricerca'}
+          {creating ? 'Creazione…' : '+ Nuova raccolta'}
         </button>
       </form>
       <FormError message={formError} className="mt-2 text-sm" style={{ color: 'var(--color-err)' }} />
@@ -163,11 +163,11 @@ export default function ResearchesPage() {
       {loading ? (
         <LoadingNote className="mt-6 text-sm" />
       ) : loadFailed ? (
-        <LoadError what="le tue Ricerche" message={error} onRetry={load} className="mt-6" />
+        <LoadError what="le tue Raccolte" message={error} onRetry={load} className="mt-6" />
       ) : (
         <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-          <ResearchColumn title="Create da te" items={mine} emptyText="Non hai ancora creato nessuna ricerca." onDelete={handleDelete} />
-          <ResearchColumn title="A cui partecipi" items={participating} emptyText="Non partecipi ancora a nessuna ricerca." muted />
+          <LibraryColumn title="Create da te" items={mine} emptyText="Non hai ancora creato nessuna raccolta." onDelete={handleDelete} />
+          <LibraryColumn title="A cui partecipi" items={participating} emptyText="Non partecipi ancora a nessuna raccolta." muted />
         </div>
       )}
     </div>

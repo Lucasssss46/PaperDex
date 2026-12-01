@@ -19,7 +19,7 @@ export default function InvitePage() {
   const [actionLoading, setActionLoading] = useState(false)
   const [actionError, setActionError] = useState('')
   const [outcome, setOutcome] = useState(null) // null | 'accepted' | 'declined'
-  const [acceptedResearchId, setAcceptedResearchId] = useState(null)
+  const [acceptedLibraryId, setAcceptedLibraryId] = useState(null)
 
   // Solo per lo scenario "destinatario non ancora registrato".
   const [firstName, setFirstName] = useState('')
@@ -60,7 +60,7 @@ export default function InvitePage() {
     setActionError('')
     try {
       const data = await acceptInvite(token)
-      setAcceptedResearchId(data.research_id)
+      setAcceptedLibraryId(data.library_id)
       setOutcome('accepted')
     } catch (err) {
       setActionError(err.message)
@@ -94,8 +94,8 @@ export default function InvitePage() {
       localStorage.setItem(TOKEN_KEY, data.access_token)
       // Reload completo (non navigate): App.jsx legge il token da
       // localStorage solo all'inizializzazione, così riparte già autenticato
-      // e con la ricerca invitata già tra le partecipazioni.
-      window.location.href = '/ricerche'
+      // e con la raccolta invitata già tra le partecipazioni.
+      window.location.href = '/raccolte'
     } catch (err) {
       setActionError(err.message)
       setActionLoading(false)
@@ -126,9 +126,9 @@ export default function InvitePage() {
             <p role="alert" className="notice-err">{error}</p>
           ) : outcome === 'accepted' ? (
             <div className="flex flex-col items-center gap-3.5 text-center">
-              <p role="status" className="notice-ok">Invito accettato! Accedi al tuo account per vedere la ricerca.</p>
-              <Link to={`/ricerche/${acceptedResearchId}/overview`} className="action-link">
-                Vai alla ricerca
+              <p role="status" className="notice-ok">Invito accettato! Accedi al tuo account per vedere la raccolta.</p>
+              <Link to={`/raccolte/${acceptedLibraryId}/overview`} className="action-link">
+                Vai alla raccolta
               </Link>
             </div>
           ) : outcome === 'declined' ? (
@@ -142,10 +142,10 @@ export default function InvitePage() {
           ) : (
             <>
               <div className="invite-box">
-                <strong>{invite.sender_name}</strong> ti ha invitato a partecipare a <strong>{invite.research_name}</strong>.
-                {invite.research_description && (
+                <strong>{invite.sender_name}</strong> ti ha invitato a partecipare a <strong>{invite.library_name}</strong>.
+                {invite.library_description && (
                   <p className="mt-1" style={{ color: 'var(--color-ink-3)' }}>
-                    {invite.research_description}
+                    {invite.library_description}
                   </p>
                 )}
               </div>
@@ -160,7 +160,7 @@ export default function InvitePage() {
                     <button type="button" onClick={handleLogoutHere} className="pill-btn w-full" style={{ padding: '10px 0' }}>
                       Cambia account
                     </button>
-                    <Link to="/ricerche" className="action-link" style={{ textAlign: 'center' }}>
+                    <Link to="/raccolte" className="action-link" style={{ textAlign: 'center' }}>
                       Resta con il tuo account
                     </Link>
                   </div>

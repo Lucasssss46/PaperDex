@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useState } from 'react'
-import { addArticleGroupToRicerca, addArticleToRicerca } from '../api/ricerche'
+import { addArticleGroupToRaccolta, addArticleToRaccolta } from '../api/raccolte'
 import { SOURCE_COLORS } from '../constants'
 import ArticleDial from './ArticleDial'
 import DialogLoader from './DialogLoader'
@@ -74,11 +74,11 @@ function GroupVersions({ members, preferred }) {
 // `ref` espone addSelected(): la pagina lo chiama quando si passa alla
 // deduplicazione, che è il momento in cui la selezione viene salvata.
 // `onSelectionChange(n)` comunica quanti articoli sono selezionati.
-export default function SearchResults({ results, count, loading, error, searched, research, onArticleAdded, onSelectionChange, ref }) {
+export default function SearchResults({ results, count, loading, error, searched, library, onArticleAdded, onSelectionChange, ref }) {
   // Stato di aggiunta per gruppo (chiave = group_key): 'idle' | 'adding' | 'added' | 'error'.
   const [addStates, setAddStates] = useState({})
   // Selezione temporanea (pallino): non salva nulla e si toglie con lo stesso
-  // clic. Gli articoli selezionati si salvano nella Ricerca passando alla
+  // clic. Gli articoli selezionati si salvano nella Raccolta passando alla
   // deduplicazione (barra di sessione in SearchArticlesPage).
   const [selectedKeys, setSelectedKeys] = useState(() => new Set())
   const [openKey, setOpenKey] = useState(null)
@@ -100,16 +100,16 @@ export default function SearchResults({ results, count, loading, error, searched
   const selectedItems = selectable.filter((it) => selectedKeys.has(it.id))
   const allSelected = selectable.length > 0 && selectedItems.length === selectable.length
 
-  // Salva nella Ricerca un articolo singolo, o l'intero gruppo di duplicati
+  // Salva nella Raccolta un articolo singolo, o l'intero gruppo di duplicati
   // (ne verrà salvato uno per preferenza — vedi Deduplicazione).
   async function addItem(item) {
     setAddStates((s) => ({ ...s, [item.id]: 'adding' }))
     try {
       const data =
         item.members.length > 1
-          ? await addArticleGroupToRicerca(research.id, item.members)
-          : await addArticleToRicerca(research.id, item.article)
-      // Già salvato nella Ricerca (da chiunque): non è un errore, ma non conta come nuovo.
+          ? await addArticleGroupToRaccolta(library.id, item.members)
+          : await addArticleToRaccolta(library.id, item.article)
+      // Già salvato nella Raccolta (da chiunque): non è un errore, ma non conta come nuovo.
       const outcome = data?.already_present ? 'present' : 'added'
       setAddStates((s) => ({ ...s, [item.id]: outcome }))
       setSelectedKeys((current) => {
@@ -131,7 +131,7 @@ export default function SearchResults({ results, count, loading, error, searched
   // articoli sono stati salvati, quanti erano già presenti e quanti sono falliti.
   async function addSelected() {
     const counts = { added: 0, present: 0, failed: 0 }
-    if (research) {
+    if (library) {
       for (const item of selectedItems) {
         const outcome = await addItem(item)
         counts[outcome === 'error' ? 'failed' : outcome] += 1
@@ -152,7 +152,7 @@ export default function SearchResults({ results, count, loading, error, searched
     return (
       <div aria-busy="true" aria-label="Ricerca in corso">
         <div className="mb-4">
-          <DialogLoader kind={research ? 'search' : 'search-quick'} label="Ricerca in corso…" />
+          <DialogLoader kind={library ? 'search' : 'search-quick'} label="Ricerca in corso…" />
         </div>
         <ArticleDial
           items={SKELETON_ITEMS}
@@ -213,7 +213,7 @@ export default function SearchResults({ results, count, loading, error, searched
         <p className="text-sm" style={{ color: 'var(--color-ink-4)' }}>
           {count} risultat{count === 1 ? 'o' : 'i'}
         </p>
-        {research && (
+        {library && (
           <button
             type="button"
             className="action-link ml-auto"
@@ -224,9 +224,9 @@ export default function SearchResults({ results, count, loading, error, searched
           </button>
         )}
       </div>
-      {research && (
+      {library && (
         <p className="mb-4 text-xs" style={{ color: 'var(--color-ink-4)' }}>
-          Clicca il pallino o il numero per selezionare o deselezionare un articolo. I selezionati vengono aggiunti alla Ricerca
+          Clicca il pallino o il numero per selezionare o deselezionare un articolo. I selezionati vengono aggiunti alla Raccolta
           quando passi alla deduplicazione.
         </p>
       )}
@@ -235,8 +235,8 @@ export default function SearchResults({ results, count, loading, error, searched
         items={items}
         selectedId={openKey}
         onSelect={selectItem}
-        // Fuori da una Ricerca specifica non ha senso poter salvare gli articoli: pallino solo indicatore.
-        onToggle={research ? toggleSelected : undefined}
+        // Fuori da una Raccolta specifica non ha senso poter salvare gli articoli: pallino solo indicatore.
+        onToggle={library ? toggleSelected : undefined}
         dotLabel="Seleziona"
         renderItem={(item) => {
           const state = addStates[item.id]
@@ -263,9 +263,9 @@ export default function SearchResults({ results, count, loading, error, searched
                     {state === 'error'
                       ? 'Aggiunta non riuscita: resta selezionato, verrà ritentata'
                       : state === 'added'
-                        ? 'Aggiunto alla Ricerca ✓'
+                        ? 'Aggiunto alla Raccolta ✓'
                         : state === 'present'
-                          ? 'Già nella Ricerca ✓'
+                          ? 'Già nella Raccolta ✓'
                           : 'Aggiunta…'}
                   </div>
                 ) : (
@@ -287,7 +287,7 @@ export default function SearchResults({ results, count, loading, error, searched
 
       <div style={{ textAlign: 'center', marginTop: 8, fontSize: 11.5, color: 'var(--color-ink-5)' }}>
         ↑↓ oppure rotellina/trackpad per scorrere · clicca un articolo per aprirlo
-        {research ? ' · il pallino o il numero lo seleziona o lo deseleziona' : ''}
+        {library ? ' · il pallino o il numero lo seleziona o lo deseleziona' : ''}
       </div>
 
       <ExpandedArticleCard
@@ -295,7 +295,7 @@ export default function SearchResults({ results, count, loading, error, searched
         onClose={() => selectItem(null)}
         extra={openItem && openItem.members.length > 1 && <GroupVersions members={openItem.members} preferred={openItem.article} />}
       >
-        {research && openItem && (
+        {library && openItem && (
           <button
             type="button"
             onClick={() => toggleSelected(openItem.id)}
@@ -304,9 +304,9 @@ export default function SearchResults({ results, count, loading, error, searched
             style={{ fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600 }}
           >
             {addStates[openItem.id] === 'added'
-              ? 'Aggiunto alla Ricerca ✓'
+              ? 'Aggiunto alla Raccolta ✓'
               : addStates[openItem.id] === 'present'
-              ? 'Già nella Ricerca ✓'
+              ? 'Già nella Raccolta ✓'
               : selectedKeys.has(openItem.id)
                 ? 'Deseleziona'
                 : openItem.members.length > 1

@@ -42,9 +42,9 @@ export default function AuthForm({ onAuthenticated, initialNotice }) {
         onAuthenticated(data.access_token)
         // L'URL nella barra degli indirizzi potrebbe essere rimasto quello
         // di una pagina specifica (es. un vecchio bookmark, o un link diretto
-        // aperto da sloggati): l'accesso deve sempre riportare a "Ricerche",
+        // aperto da sloggati): l'accesso deve sempre riportare a "Raccolte",
         // non continuare da lì.
-        navigate('/ricerche', { replace: true })
+        navigate('/raccolte', { replace: true })
       } else {
         await register(firstName, lastName, email, password)
         setNotice('Account creato! Ora puoi accedere.')

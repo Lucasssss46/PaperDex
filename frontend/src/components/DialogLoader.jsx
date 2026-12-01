@@ -64,22 +64,22 @@ const TIPS_COMMON = [
   "Lo sapevi? arXiv, DBLP, OpenAlex e Semantic Scholar sono limitati all'informatica; Crossref copre tutte le discipline.",
   'Consiglio: clicca il titolo di un articolo per aprire la scheda con abstract e DOI.',
 ]
-// …solo dentro una Ricerca…
+// …solo dentro una Raccolta…
 const TIPS_RESEARCH = [
   ...TIPS_COMMON,
   "Consiglio: clicca il pallino o il numero di una riga per selezionare l'articolo.",
-  'Lo sapevi? Gli articoli entrano nella Ricerca solo quando passi alla deduplicazione.',
+  'Lo sapevi? Gli articoli entrano nella Raccolta solo quando passi alla deduplicazione.',
   'Lo sapevi? La query si salva da sola quando aggiungi articoli: la rilanci con "Usa" tra le query salvate.',
   'Consiglio: ✨ propone sinonimi e forme estese degli acronimi; con un modello linguistico in Chiavi API i suggerimenti migliorano.',
   'Consiglio: OpenAlex richiede una chiave API, e da Chiavi API puoi condividere la tua con il team.',
-  'Lo sapevi? La Cronologia della Ricerca mostra chi ha aggiunto ogni articolo, e quando.',
+  'Lo sapevi? La Cronologia della Raccolta mostra chi ha aggiunto ogni articolo, e quando.',
   "Consiglio: dall'Overview esporti in BibTeX o RIS, i formati che leggono Zotero, Mendeley e JabRef.",
   'Lo sapevi? In Deduplicazione il proprietario ordina le sorgenti preferite trascinandole.',
 ]
 // …o nella ricerca rapida e pubblica, dove non si salva.
 const TIPS_QUICK = [
   ...TIPS_COMMON,
-  'Consiglio: per salvare gli articoli serve una Ricerca: accedi e creane una dalla pagina Ricerche.',
+  'Consiglio: per salvare gli articoli serve una Raccolta: accedi e creane una dalla pagina Raccolte.',
 ]
 
 // Serie di frasi per tipo; con due serie si alternano (giocosa, consiglio, giocosa…).

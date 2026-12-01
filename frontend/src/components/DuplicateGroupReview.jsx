@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { chooseDuplicate } from '../api/ricerche'
+import { chooseDuplicate } from '../api/raccolte'
 import SourceIcon from './SourceIcon'
 
 // Card di revisione di un singolo gruppo di duplicati: quale versione è
 // quella salvata ("scelta") e le alternative scartate, con la possibilità di
 // scambiarle. Estratto da DeduplicationPage (tab "Deduplicazione", tutti i
-// gruppi della Ricerca) perché la stessa interfaccia serve anche alla
+// gruppi della Raccolta) perché la stessa interfaccia serve anche alla
 // revisione limitata ai soli duplicati della sessione corrente.
 function GroupMember({ article, isChosen, onChoose, busy }) {
   const year = article.publication_date ? String(article.publication_date).slice(0, 4) : null
@@ -45,7 +45,7 @@ function GroupMember({ article, isChosen, onChoose, busy }) {
   )
 }
 
-export default function DuplicateGroupReview({ researchId, group, onUpdated }) {
+export default function DuplicateGroupReview({ libraryId, group, onUpdated }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   // Cronologia delle scelte precedenti in questa visita: "Annulla" ripristina
@@ -56,7 +56,7 @@ export default function DuplicateGroupReview({ researchId, group, onUpdated }) {
     setBusy(true)
     setError('')
     try {
-      await chooseDuplicate(researchId, group.id, articleId)
+      await chooseDuplicate(libraryId, group.id, articleId)
       if (recordUndo) {
         setUndoStack((stack) => [...stack, group.chosen.id])
       } else {

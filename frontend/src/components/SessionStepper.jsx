@@ -1,20 +1,20 @@
 import { Link } from 'react-router-dom'
 
 const STEPS = [
-  { key: 'cerca', label: 'Ricerca', path: (id) => `/ricerche/${id}/cerca` },
-  { key: 'duplicati', label: 'Duplicati', path: (id) => `/ricerche/${id}/sessione/duplicati` },
-  { key: 'arricchisci', label: 'Arricchimento', path: (id) => `/ricerche/${id}/sessione/arricchisci` },
+  { key: 'cerca', label: 'Raccolta', path: (id) => `/raccolte/${id}/cerca` },
+  { key: 'duplicati', label: 'Duplicati', path: (id) => `/raccolte/${id}/sessione/duplicati` },
+  { key: 'arricchisci', label: 'Arricchimento', path: (id) => `/raccolte/${id}/sessione/arricchisci` },
 ]
 
 // Indicatore dei tre passaggi obbligatori del percorso guidato (voce 85):
 // dove ci si trova adesso, cosa resta, e — per i passaggi già visitati —
 // un modo rapido per tornarci, coerente con "avanti e indietro senza
-// perdita di stato" già garantito dallo stato sollevato in ResearchLayout.
+// perdita di stato" già garantito dallo stato sollevato in LibraryLayout.
 // I passaggi futuri non sono cliccabili: si sblocca solo avanzando con i
 // bottoni "Continua" di ogni pagina, mai saltando dalla barra. Etichette
 // rinominate a sostantivi coerenti tra loro (prima: Cerca/Duplicati/Zotero,
 // un verbo + due nomi di cui uno un marchio di terzi).
-export default function SessionStepper({ researchId, currentSegment }) {
+export default function SessionStepper({ libraryId, currentSegment }) {
   const currentIndex = STEPS.findIndex((step) => step.key === currentSegment)
   if (currentIndex === -1) return null
 
@@ -52,7 +52,7 @@ export default function SessionStepper({ researchId, currentSegment }) {
 
         return (
           <li key={step.key} className="flex items-start">
-            {isPast ? <Link to={step.path(researchId)}>{content}</Link> : content}
+            {isPast ? <Link to={step.path(libraryId)}>{content}</Link> : content}
             {index < STEPS.length - 1 && (
               <div
                 className="w-5 sm:w-[72px]"

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { exportRicercaArticles } from '../api/ricerche'
+import { exportRaccoltaArticles } from '../api/raccolte'
 
 const FORMATS = [
   { id: 'json', label: 'JSON' },
@@ -15,7 +15,7 @@ const FORMATS = [
 // OverviewPage), che lo mostra su una riga propria sotto l'intera barra
 // "Articoli salvati" invece che incollato sotto questo bottone — così la
 // sua larghezza (nome file variabile) non ha alcuna colonna da spostare.
-export default function ExportMenu({ researchId, onReady }) {
+export default function ExportMenu({ libraryId, onReady }) {
   const [open, setOpen] = useState(false)
   const [generating, setGenerating] = useState(null)
   const [error, setError] = useState('')
@@ -36,7 +36,7 @@ export default function ExportMenu({ researchId, onReady }) {
     setGenerating(formatId)
     setError('')
     try {
-      const { blob, filename } = await exportRicercaArticles(researchId, formatId)
+      const { blob, filename } = await exportRaccoltaArticles(libraryId, formatId)
       onReady(URL.createObjectURL(blob), filename)
       setOpen(false)
     } catch (err) {
