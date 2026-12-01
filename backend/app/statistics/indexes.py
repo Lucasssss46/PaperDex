@@ -65,7 +65,7 @@ class SearchEvaluationMetrics:
         return asdict(self)
 
 async def evaluate_query_metrics(search_request: SearchRequest, adapter_a: BaseAdapter, name_a, adapter_b, name_b):
-    # 1. Raccolta base su entrambe le sorgenti (sfruttano la cache)
+    # 1. Ricerca base su entrambe le sorgenti (sfruttano la cache)
     results_a = await safe_fetch_with_rate_limit(adapter_a, search_request)
     results_b = await safe_fetch_with_rate_limit(adapter_b, search_request)
 

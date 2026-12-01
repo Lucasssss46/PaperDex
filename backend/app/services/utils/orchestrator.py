@@ -89,7 +89,7 @@ async def search_all_sources(
                 raise SourceUnavailableError(missing_api_key_message(name))
             return await paginated_fetch(adapter, search_request)
         except PartialResultsError as e:
-            logging.warning(f"Raccolta interrotta su {adapter.__class__.__name__}: {e.cause}")
+            logging.warning(f"Ricerca interrotta su {adapter.__class__.__name__}: {e.cause}")
             unavailable[name] = PARTIAL_RESULTS_MESSAGE
             return e.results
         except SourceUnavailableError as e:
@@ -98,7 +98,7 @@ async def search_all_sources(
         except Exception as e:
             # Prima solo nel log: per l'utente la sorgente risultava
             # semplicemente senza risultati.
-            logging.warning(f"Raccolta fallita su {adapter.__class__.__name__}: {e}")
+            logging.warning(f"Ricerca fallita su {adapter.__class__.__name__}: {e}")
             unavailable[name] = UNREACHABLE_MESSAGE
             return []
 
