@@ -67,7 +67,7 @@ export default function SessionEnrichPage() {
     <div className="space-y-6">
       {sessionArticles.length === 0 ? (
         <p className="text-sm" style={{ color: 'var(--color-ink-4)' }}>
-          Nessun articolo aggiunto in questa sessione:{' '}
+          Nessun articolo aggiunto in questa ricerca:{' '}
           <Link to={`/raccolte/${libraryId}/cerca`} className="action-link">
             torna a Cerca
           </Link>{' '}

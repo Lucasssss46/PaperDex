@@ -22,7 +22,7 @@ function initials(name) {
 // dell'Overview (anteprima + "Vedi tutti"), non più da una barra di tab qui.
 
 // L'Overview è la pagina "principale" della Raccolta (nessun suffisso, resta
-// il bottone "+ Inizia una nuova sessione"); le altre sono pagine secondarie:
+// il bottone "Nuova ricerca"); le altre sono pagine secondarie:
 // niente bottone (su "Cerca" linkerebbe alla pagina stessa), solo il nome
 // della pagina accanto a quello della Raccolta.
 const PAGE_NAMES = {
@@ -31,7 +31,7 @@ const PAGE_NAMES = {
   cronologia: 'Cronologia',
   deduplicazione: 'Deduplicazione',
   team: 'Team',
-  duplicati: 'Duplicati della sessione',
+  duplicati: 'Duplicati della ricerca',
   arricchisci: 'Arricchisci con Zotero',
   'arricchisci-tutti': 'Dettagli arricchimento',
   'aggiorna-tutti': 'Dettagli aggiornamento',

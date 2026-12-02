@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 
 const STEPS = [
-  { key: 'cerca', label: 'Raccolta', path: (id) => `/raccolte/${id}/cerca` },
+  { key: 'cerca', label: 'Ricerca', path: (id) => `/raccolte/${id}/cerca` },
   { key: 'duplicati', label: 'Duplicati', path: (id) => `/raccolte/${id}/sessione/duplicati` },
   { key: 'arricchisci', label: 'Arricchimento', path: (id) => `/raccolte/${id}/sessione/arricchisci` },
 ]

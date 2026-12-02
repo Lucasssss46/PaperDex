@@ -390,7 +390,7 @@ export default function SearchArticlesPage({ library, sessionArticles = [], onSe
             {sessionArticles.length > 0 && (
               <div style={{ color: selectedCount > 0 ? 'var(--color-lime-soft)' : undefined }}>
                 {sessionArticles.length} articol{sessionArticles.length === 1 ? 'o' : 'i'} già aggiunt
-                {sessionArticles.length === 1 ? 'o' : 'i'} in questa sessione.
+                {sessionArticles.length === 1 ? 'o' : 'i'} in questa ricerca.
               </div>
             )}
             {continueError && <div role="alert" style={{ color: 'var(--color-err)' }}>{continueError}</div>}

@@ -306,13 +306,13 @@ export default function OverviewPage() {
       {/* Niente titolo "{nome Raccolta}" (né "Salvati"/team) qui: li mostra
           già LibraryLayout, accanto al nome della Raccolta — ripeterli qui
           duplicherebbe lo stesso contenuto. Questa riga ha solo le azioni:
-          "Nuova sessione" a sinistra, "Manutenzione"/"Esporta" a destra,
+          "Nuova ricerca" a sinistra, "Manutenzione"/"Esporta" a destra,
           sulla stessa riga. */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, paddingTop: 4, marginBottom: 24 }}>
         <button type="button" className="pill-btn" style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 16, padding: '3px 20px 3px 10px', lineHeight: 1, textAlign: 'left' }} onClick={startNewSession}>
           <Logo size={23} />
           {/* Due righe con padding verticale ridotto: stessa altezza della pill a una riga, ma più stretta. */}
-          <span>Nuova<br />sessione</span>
+          <span>Nuova<br />ricerca</span>
         </button>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
